@@ -9,9 +9,9 @@
 > `LiveRunner.close`、scope 取消、开始按钮 gate 和写回复查；P1-1 已加
 > `TraceRepository` / `SessionRepository` 端口；P1-3 的 A3 已扩到 core + app，`CoinArt`
 > 已拆分，版本目录、CI workflow、R8/resource shrink、lint 0 issues 已完成；
-> P1-4 的 `CoinField` 帧循环/draw 状态写入已修，UI 已加封闭 `CaptureStatus`。
-> P1-2 的控制器内部 reducer（enum + 布尔 → 纯状态机）仍保留；
-> git/wrapper/detekt、baseline/macrobenchmark 和 P2 也仍保留。修复细节见 `README.md` 的“v0.2.1 修复”。
+> P1-4 的 `CoinField` 帧循环/draw 状态写入已修，UI 已加封闭 `CaptureStatus`；
+> git 仓库已初始化并打 `v0.2.1` tag。P1-2 的控制器内部 reducer（enum + 布尔 → 纯状态机）
+> 仍保留；Gradle wrapper/detekt、baseline/macrobenchmark 和 P2 也仍保留。修复细节见 `README.md` 的“v0.2.1 修复”。
 
 ---
 

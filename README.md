@@ -348,14 +348,15 @@ N=200 时是 `[21, 80, 73, 26]` = `[0.105, 0.400, 0.365, 0.130]`，`chi2 = 0.476
 | UI 状态是 `phase` + 5 个布尔，Composable 靠 if 顺序猜 | 新增封闭 `CaptureStatus`（`WaitingForSensor/Idle/WaitingForMotion/Recording/Settling/Committing/Solving/PendingCast/Resetting/Complete/Error`），`CaptureScreen` 只 `when(status)`；新增 61/61b 归约/优先级测试 |
 | `ui` 直接依赖 `TraceStore`/`Solver`，`CastUseCase` 直接依赖具体存储 | 新增 `TraceRepository` / `SessionRepository` 端口（`Repositories.kt`），`TraceStore` / `SessionStore` 实现；`CastUseCase`、`CaptureController`、`TraceCommitter` 只依赖端口 |
 | A3 只扫 core，`CoinArt` 469 行仍能过 | `CoinArt` 拆成 `CoinArt`(347) + `CoinArtStyle` + `CoinArtShapes`；A3 扩到 `app`，全仓单文件 ≤400 行 |
-| 版本散落在 build 文件；没有 CI | `gradle/libs.versions.toml` 收敛 AGP/Kotlin/Compose/JUnit/lifecycle；`.github/workflows/ci.yml` 跑 `:core:test` + `:app:assembleDebug` |
+| 版本散落在 build 文件；没有 CI | `gradle/libs.versions.toml` 收敛 AGP/Kotlin/Compose/JUnit/lifecycle；`.github/workflows/ci.yml` 跑 `:core:test`、`:app:lintDebug` + `:app:assembleDebug` |
+| 项目没有版本库 | `git init` + baseline commit，`v0.2.1` tag；`.gitignore` 覆盖 build/dist/keystore/local.properties |
 | release 不裁剪（8.4 MB），R8 一直没开 | release 开启 R8 + resource shrink，APK 约 **0.89 MB**；补 ViewModel 反射 keep 规则；真机启动、投爻、冷重启通过 |
 | lint 有 9 条 warning | 修 Modifier 参数顺序、补应用图标、KTX transform；`app/lint.xml` 只抑制有产品理由的 5 类，`lintDebug` 输出 **0 issues** |
 | `ParamsHashTest` 漏测 `holeSide` / `spinFrictionGain` | 补上两个 variant（34 条），手写计数改为 34 |
 
 新增测试：`42f/42g/42h`（v2 审计字段、v1 迁移、旧 pending）、`43m`（重复恢复）、`43n`（并发写回）、`43o`（审计字段落盘）、`60`（后台提交）、`61/61b`（UI 状态归约）。`gradle :core:test` 现在 **150 个测试全绿**；A3 同时扫 core 与 app。
 
-**尚未做（评审里的 P1/P2）**：UI 已有封闭 `CaptureStatus`，但控制器的内部 reducer 仍是 enum + 布尔；`CastUseCase.reset()` 仍是同步 API（APP 已放到 IO）；没有 git 仓库 / Gradle wrapper / detekt/ktlint（CI 用 `setup-gradle` 跑 9.9.3）；baseline profile、macrobenchmark 未做；真机手摇的六爻体验验收还没做。
+**尚未做（评审里的 P1/P2）**：UI 已有封闭 `CaptureStatus`，但控制器的内部 reducer 仍是 enum + 布尔；`CastUseCase.reset()` 仍是同步 API（APP 已放到 IO）；Gradle wrapper、detekt/ktlint 未做（CI 用 `setup-gradle` 跑 9.9.3）；baseline profile、macrobenchmark 未做；真机手摇的六爻体验验收还没做。
 
 ## 代码质量约定
 
