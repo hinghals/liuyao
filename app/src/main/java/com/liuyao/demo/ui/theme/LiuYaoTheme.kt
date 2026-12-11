@@ -2,77 +2,113 @@ package com.liuyao.demo.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.liuyao.demo.R
 
-/**
- * 视觉基调：宣纸、墨、朱砂。
- *
- * 三个颜色各司其职：
- * - 宣纸（背景）与深墨（正文）承担可读性；
- * - 朱砂只给"正在发生"和"老爻"用——它是注意力颜色，不能铺开。
- *
- * 标题用衬线（安卓上的衬线中文是 Noto Serif CJK），正文用无衬线，
- * 古籍感靠标题和留白，不靠把全文做成宋体。
- */
-private val Paper = Color(0xFFF4EFE4)
-private val PaperDeep = Color(0xFFEAE2D2)
-private val Ink = Color(0xFF2B2622)
-private val InkSoft = Color(0xFF6B6357)
-private val Vermilion = Color(0xFFA63A2E)
-private val GoldOchre = Color(0xFFB08A3E)
-
-private val LightColors = lightColorScheme(
-    primary = Vermilion,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFF3DDD7),
-    onPrimaryContainer = Color(0xFF4A1611),
-    secondary = GoldOchre,
-    onSecondary = Color.White,
-    background = Paper,
-    onBackground = Ink,
-    surface = Paper,
-    onSurface = Ink,
-    surfaceVariant = PaperDeep,
-    onSurfaceVariant = InkSoft,
-    outline = Color(0xFFC9BFA9),
-    error = Vermilion,
-    onError = Color.White,
+/** 标题/卦象：Noto Serif SC 子集（OFL，静态 600）。 */
+val LiuYaoSerif = FontFamily(
+    Font(R.font.noto_serif_sc, weight = FontWeight.SemiBold),
 )
 
-private val LiuYaoTypography = Typography(
-    headlineSmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+private val MoonColors = darkColorScheme(
+    primary = LiuYaoColors.Cinnabar,
+    onPrimary = LiuYaoColors.Moon,
+    primaryContainer = LiuYaoColors.CinnabarDeep,
+    onPrimaryContainer = LiuYaoColors.Moon,
+    secondary = LiuYaoColors.Gold,
+    onSecondary = LiuYaoColors.Night,
+    secondaryContainer = LiuYaoColors.GoldDeep,
+    onSecondaryContainer = LiuYaoColors.GoldLight,
+    tertiary = LiuYaoColors.Jade,
+    onTertiary = LiuYaoColors.Night,
+    tertiaryContainer = LiuYaoColors.JadeDeep,
+    onTertiaryContainer = LiuYaoColors.JadeSoft,
+    background = LiuYaoColors.Abyss,
+    onBackground = LiuYaoColors.Moon,
+    surface = LiuYaoColors.Deep,
+    onSurface = LiuYaoColors.Moon,
+    surfaceVariant = LiuYaoColors.JadeShadow,
+    onSurfaceVariant = LiuYaoColors.Mist,
+    outline = LiuYaoColors.Gold.copy(alpha = 0.35f),
+    outlineVariant = LiuYaoColors.Hairline,
+    error = LiuYaoColors.Cinnabar,
+    onError = LiuYaoColors.Moon,
+    scrim = LiuYaoColors.Night,
+)
+
+private val MoonTypography = Typography(
+    displaySmall = TextStyle(
+        fontFamily = LiuYaoSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        letterSpacing = 3.sp,
+        fontSize = 34.sp,
+        lineHeight = 44.sp,
+        letterSpacing = 1.5.sp,
     ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 21.sp,
+    headlineSmall = TextStyle(
+        fontFamily = LiuYaoSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 24.sp,
+        lineHeight = 34.sp,
         letterSpacing = 1.sp,
     ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 17.sp,
-        letterSpacing = 0.5.sp,
+    titleLarge = TextStyle(
+        fontFamily = LiuYaoSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 30.sp,
+        letterSpacing = 0.6.sp,
     ),
-    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 23.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp),
+    titleMedium = TextStyle(
+        fontFamily = LiuYaoSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.4.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 15.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.2.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 13.sp,
+        lineHeight = 21.sp,
+        letterSpacing = 0.2.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 11.sp,
+        lineHeight = 17.sp,
+        letterSpacing = 0.2.sp,
+    ),
+    labelLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.8.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.8.sp,
+    ),
 )
 
 @Composable
 fun LiuYaoTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = LightColors,
-        typography = LiuYaoTypography,
+        colorScheme = MoonColors,
+        typography = MoonTypography,
         content = content,
     )
 }

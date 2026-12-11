@@ -12,6 +12,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="六爻"
+        android:theme="@style/Theme.LiuYao"
         android:supportsRtl="true">
         <activity
             android:name=".MainActivity"

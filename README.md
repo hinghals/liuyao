@@ -72,6 +72,17 @@ Gradle 判定抖动后直接杀守护进程（`JVM garbage collector is thrashin
 Android 侧是 adaptive icon（背景/前景/monochrome 三层），支持 Android 13 主题图标；
 预览图由 `docs/make_icon_preview.py` 生成。
 
+## 界面重设计：月下问爻
+
+![真机首页](docs/design/implemented-home.jpg)
+
+- 主题：墨夜青玉 + 古金 + 朱砂印章；标题用 Noto Serif SC 子集，正文系统 sans。
+- 首页：卦盘、六爻进度、朱砂“开始摇卦”；摇动中铜钱由真实模型投影。
+- 卦成：玻璃卡 + 六爻从下到上点亮，只显示六爻，不显示卦名/卦辞。
+- 实现：`DesignTokens.kt` / `LiuYaoTheme.kt` / `AmbientBackground` / `RitualOrb` / `YaoProgress` / `SealButton` / `ResultOverlay`。
+- 字体：`res/font/noto_serif_sc.ttf`（OFL，子集约 472 KB），许可见 `docs/licenses` 与 `app/src/main/assets/licenses`。
+- 完整设计规范：[DESIGN_SPEC.md](docs/design/DESIGN_SPEC.md)。
+
 ## 结构
 
 ```

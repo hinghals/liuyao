@@ -1,41 +1,57 @@
 package com.liuyao.demo.ui
 
-import com.liuyao.demo.application.CoinPose
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.liuyao.demo.application.CoinPose
+import com.liuyao.demo.application.CoinSeat
+import com.liuyao.demo.ui.theme.LiuYaoColors
+import com.liuyao.demo.ui.theme.LiuYaoDimens
 
 /**
- * 哑层：只把 [CaptureUiState] 画出来，把点击转成回调。
+ * 首页：**一屏完成“静候 → 摇动 → 落定 → 卦成 → 重开”**。
  *
- * 这一屏只做三件事：**摇卦、看卦象、重开**。
- * 轨迹列表、摘要卡片都不显示——数据层还在（`rows` / `summary` 仍然存在，
- * 调试和导出用得上），但界面不呈现，避免把"过程"和"结果"混在一起。
+ * 视觉层只读 [CaptureUiState] 与 `CaptureStatus`，不判断业务；
+ * 所有状态文案都由 [statusCopy] 统一给出。
  */
 @Composable
 fun CaptureScreen(
@@ -44,155 +60,256 @@ fun CaptureScreen(
     onResetSession: () -> Unit,
     modifier: Modifier = Modifier,
     canStart: Boolean = true,
-    seats: List<com.liuyao.demo.application.CoinSeat> = emptyList(),
-    /** 模型当前的铜钱姿态（投影用）。 */
+    seats: List<CoinSeat> = emptyList(),
     poses: () -> List<CoinPose> = { emptyList() },
-    /** 币半径 / 盒宽（真实比例）。 */
     coinRadius: Float = 0.0833f,
-    /** 方孔半边长 / 币半径（真实比例）。 */
     holeRatio: Float = 0.2727f,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("六爻 · 摇与记", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = statusLine(state),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (state.error != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = state.error.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                textAlign = TextAlign.Center,
-            )
-        }
+    val status = state.status
+    val active = status is CaptureStatus.Recording ||
+        status is CaptureStatus.Settling ||
+        status is CaptureStatus.Committing ||
+        status is CaptureStatus.Solving
 
-        Spacer(Modifier.height(24.dp))
+    var showResetDialog by remember { mutableStateOf(false) }
 
-        // 卦象区：整块区域都是画布，铜钱就在这上面飞（不再是卦象里面的一个小方框）
+    Box(modifier.fillMaxSize()) {
+        AmbientBackground()
+
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
+                .padding(horizontal = LiuYaoDimens.ScreenGutter),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val shaking = state.status is CaptureStatus.Recording ||
-                state.status is CaptureStatus.WaitingForMotion
-            // 整块（卦象 + 铜钱）共用同一个盒子位移，才能一起跟着手抖
-            val coinsAlpha by animateFloatAsState(
-                targetValue = if (shaking) 1f else 0f,
-                animationSpec = tween(durationMillis = 420),
-                label = "coinsAlpha",
-            )
-            // 铜钱入场时轻微放大（0.94 → 1），出场时缩回，配合淡入淡出
-            val coinsScale by animateFloatAsState(
-                targetValue = if (shaking) 1f else 0.94f,
-                animationSpec = tween(durationMillis = 420),
-                label = "coinsScale",
-            )
+            TopBar(status)
+            Spacer(Modifier.height(LiuYaoDimens.Space16))
 
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                // 卦象居中、尺寸不变
-                HexagramView(
-                    labels = state.lines,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .width(230.dp)
-                        .height(300.dp),
-                )
-                // 铜钱铺满这一整块区域
-                CoinField(
+            BoxWithConstraints(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val orb = minOf(maxWidth * 0.86f, LiuYaoDimens.OrbSize)
+                RitualOrb(
+                    lines = state.lines,
+                    active = active,
+                    committing = status is CaptureStatus.Committing,
                     poses = poses,
                     seats = seats,
                     coinRadius = coinRadius,
                     holeRatio = holeRatio,
-                    // 传 lambda：不透明度在绘制阶段才读，整屏不会每帧重组
-                    alpha = { coinsAlpha },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = coinsScale
-                            scaleY = coinsScale
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
-                        },
+                    modifier = Modifier.size(orb),
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "${state.lines.size} / 6",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+            YaoProgress(state.lines, compact = true)
+            Spacer(Modifier.height(LiuYaoDimens.Space12))
 
-        if (state.voided) {
+            val copy = statusCopy(status)
             Text(
-                "有一枚立着，整卦作废，请重开。",
-                color = MaterialTheme.colorScheme.error,
+                text = copy.first,
+                style = MaterialTheme.typography.headlineSmall,
+                color = LiuYaoColors.Moon,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LiuYaoDimens.Space8))
+            Text(
+                text = copy.second,
+                style = MaterialTheme.typography.bodyMedium,
+                color = LiuYaoColors.Mist,
+                textAlign = TextAlign.Center,
+            )
+
+            if (state.voided) {
+                Spacer(Modifier.height(LiuYaoDimens.Space12))
+                Text(
+                    "有一枚立着，卦象未成；再摇一卦。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LiuYaoColors.Cinnabar,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (state.error != null && status !is CaptureStatus.Error) {
+                Spacer(Modifier.height(LiuYaoDimens.Space8))
+                Text(
+                    state.error.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LiuYaoColors.Cinnabar,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            Spacer(Modifier.height(LiuYaoDimens.Space24))
+            SealButton(
+                text = buttonText(status, canStart),
+                enabled = canStart && (status is CaptureStatus.Idle || status is CaptureStatus.Error),
+                onClick = onStart,
+            )
+            Spacer(Modifier.height(LiuYaoDimens.Space8))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TextButton(
+                    onClick = {
+                        if (state.lines.isEmpty()) onResetSession() else showResetDialog = true
+                    },
+                    enabled = status !is CaptureStatus.Recording &&
+                        status !is CaptureStatus.Settling &&
+                        status !is CaptureStatus.Committing &&
+                        status !is CaptureStatus.Solving &&
+                        status !is CaptureStatus.Resetting,
+                ) {
+                    Text("重开", style = MaterialTheme.typography.bodySmall, color = LiuYaoColors.Muted)
+                }
+                Text(
+                    text = "已录 ${state.lines.size} / 6",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LiuYaoColors.Muted,
+                )
+            }
+            Spacer(Modifier.height(LiuYaoDimens.Space4))
         }
 
-        OutlinedButton(
-            onClick = onStart,
-            enabled = canStart && state.phase == CapturePhase.IDLE,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
-        ) {
-            Text(
-                text = when (state.status) {
-                    is CaptureStatus.WaitingForSensor -> "正在唤醒传感器…"
-                    is CaptureStatus.WaitingForMotion -> "等待摇动…"
-                    is CaptureStatus.Recording -> "摇动中…"
-                    is CaptureStatus.Settling -> "等铜钱落定…"
-                    is CaptureStatus.Committing -> "正在保存这一投…"
-                    is CaptureStatus.Solving -> "正在解这一次…"
-                    is CaptureStatus.PendingCast -> "正在提交上一爻…"
-                    is CaptureStatus.Resetting -> "正在重开…"
-                    is CaptureStatus.Complete -> "卦已成，点「重开」再来一卦"
-                    is CaptureStatus.Error -> if (canStart) "重新开始" else "出错了"
-                    is CaptureStatus.Idle -> if (canStart) "开始摇卦" else "暂时不能开始"
+        if (showResetDialog) {
+            ResetDialog(
+                onDismiss = { showResetDialog = false },
+                onConfirm = {
+                    showResetDialog = false
+                    onResetSession()
                 },
-                style = MaterialTheme.typography.titleLarge,
             )
         }
 
-        TextButton(
-            onClick = onResetSession,
-            enabled = state.phase == CapturePhase.IDLE && !state.solving &&
-                !state.committing && !state.resetting,
+        AnimatedVisibility(
+            visible = status is CaptureStatus.Complete,
+            enter = fadeIn(tween(260)) + slideInVertically(tween(520)) { it / 8 },
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(240)) { it / 10 },
         ) {
-            Text("重开", style = MaterialTheme.typography.bodyMedium)
+            ResultOverlay(
+                lines = state.lines,
+                onReset = onResetSession,
+            )
         }
-
-        Spacer(Modifier.height(8.dp))
     }
 }
 
-private fun statusLine(state: CaptureUiState): String = when (val status = state.status) {
-    is CaptureStatus.Resetting -> "正在重开一卦…"
+@Composable
+private fun TopBar(status: CaptureStatus) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = LiuYaoDimens.Space8),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "六爻",
+                style = MaterialTheme.typography.headlineSmall,
+                color = LiuYaoColors.Moon,
+            )
+            Text(
+                "月 下 问 爻",
+                style = MaterialTheme.typography.labelSmall,
+                color = LiuYaoColors.Mist,
+            )
+        }
+        val label = when (status) {
+            is CaptureStatus.Recording -> "听"
+            is CaptureStatus.Settling, is CaptureStatus.Committing, is CaptureStatus.Solving -> "定"
+            is CaptureStatus.Complete -> "成"
+            is CaptureStatus.Error -> "误"
+            else -> "静"
+        }
+        val dot = when (status) {
+            is CaptureStatus.Recording -> LiuYaoColors.Jade
+            is CaptureStatus.Error -> LiuYaoColors.Cinnabar
+            is CaptureStatus.Complete -> LiuYaoColors.GoldLight
+            else -> LiuYaoColors.Jade.copy(alpha = 0.65f)
+        }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(LiuYaoColors.Deep.copy(alpha = 0.72f))
+                .border(1.dp, LiuYaoColors.Hairline, RoundedCornerShape(50))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(6.dp).background(dot, CircleShape))
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = LiuYaoColors.Mist)
+        }
+    }
+}
+
+@Composable
+private fun ResetDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.55f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth(0.82f)
+                .clip(RoundedCornerShape(28.dp))
+                .background(LiuYaoColors.Deep)
+                .border(1.dp, LiuYaoColors.GlassBorder, RoundedCornerShape(28.dp))
+                .padding(24.dp)
+                .clickable(enabled = false, onClick = {}),
+        ) {
+            Text("重开一卦？", style = MaterialTheme.typography.titleLarge, color = LiuYaoColors.Moon)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "当前六爻与轨迹会被清空，无法恢复。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = LiuYaoColors.Mist,
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) {
+                    Text("取消", color = LiuYaoColors.Mist)
+                }
+                TextButton(onClick = onConfirm) {
+                    Text("重开", color = LiuYaoColors.Cinnabar)
+                }
+            }
+        }
+    }
+}
+
+private fun statusCopy(status: CaptureStatus): Pair<String, String> = when (status) {
+    is CaptureStatus.WaitingForSensor -> "正在唤醒传感器" to "让铜钱先听见你的手"
+    is CaptureStatus.WaitingForMotion -> "静候一卦" to "轻摇手机，听铜钱落定"
+    is CaptureStatus.Recording -> "正在听卦" to "松手前，保持摇动"
+    is CaptureStatus.Settling -> "铜钱落定中" to "等它自己停下来"
+    is CaptureStatus.Committing -> "正在收卦" to "把这一爻记下来"
+    is CaptureStatus.Solving -> "正在解这一次" to "六爻会一条一条亮起"
+    is CaptureStatus.PendingCast -> "正在提交上一爻" to "请稍候"
+    is CaptureStatus.Resetting -> "正在重开" to "把上一卦收好"
+    is CaptureStatus.Complete -> "卦成" to "六爻已定 · 心有所问"
+    is CaptureStatus.Error -> "这一投没成" to (status.message)
+    is CaptureStatus.Idle -> "凝神，静候一卦" to "轻摇手机，听铜钱落定"
+}
+
+private fun buttonText(status: CaptureStatus, canStart: Boolean): String = when (status) {
+    is CaptureStatus.WaitingForSensor -> "正在唤醒传感器…"
+    is CaptureStatus.WaitingForMotion -> "等待摇动…"
+    is CaptureStatus.Recording -> "凝神，勿动"
+    is CaptureStatus.Settling -> "等铜钱落定…"
     is CaptureStatus.Committing -> "正在保存这一投…"
     is CaptureStatus.Solving -> "正在解这一次…"
     is CaptureStatus.PendingCast -> "正在提交上一爻…"
-    is CaptureStatus.Error -> status.message
-    is CaptureStatus.Complete -> "六爻已成，点「重开」再来一卦"
-    is CaptureStatus.WaitingForSensor -> "正在唤醒传感器…"
-    is CaptureStatus.WaitingForMotion -> "已就绪，开始摇动吧…"
-    is CaptureStatus.Recording -> "摇动中 · ${status.elapsedUs / 1000} ms"
-    is CaptureStatus.Settling -> "等你停手后，铜钱还在落定…（${status.elapsedUs / 1000} ms）"
-    is CaptureStatus.Idle -> "点一下开始，然后摇动盒子"
+    is CaptureStatus.Resetting -> "正在重开…"
+    is CaptureStatus.Complete -> "卦已成 · 点重开"
+    is CaptureStatus.Error -> if (canStart) "重新开始" else "出错了"
+    is CaptureStatus.Idle -> if (canStart) "开始摇卦" else "暂时不能开始"
 }
