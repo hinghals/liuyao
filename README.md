@@ -16,7 +16,7 @@
 [![Android](https://img.shields.io/badge/Android-26%20%E2%86%92%2037-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#run)
 [![Tests](https://img.shields.io/badge/tests-152%20passing-3E7C6A?style=for-the-badge)](#quality)
 [![Lint](https://img.shields.io/badge/lint-0%20issues-C9A45C?style=for-the-badge&logo=androidstudio&logoColor=white)](#quality)
-[![APK](https://img.shields.io/badge/APK-0.89%20MB-B33A3A?style=for-the-badge&logo=android&logoColor=white)](#run)
+[![APK](https://img.shields.io/badge/APK-1.2%20MB-B33A3A?style=for-the-badge&logo=android&logoColor=white)](#run)
 
 <br/>
 
@@ -115,7 +115,7 @@ flowchart LR
 | 构建 | AGP / Gradle / JDK | 9.5.3 / 9.9.3 / 27（产出 JVM 17 字节码） |
 | 目标 | compileSdk / targetSdk / minSdk | 37 / 37 / 26 |
 | 测试 | JUnit 5 + 真机轨迹夹具 | 152 tests |
-| 体积 | R8 + resource shrink | release ≈ 0.89 MB |
+| 体积 | R8 + resource shrink | release ≈ 1.2 MB |
 
 <br/>
 
@@ -128,7 +128,7 @@ git clone https://github.com/hinghals/liuyao.git
 cd liuyao
 
 ./gradlew :core:test              # 152 个测试，约 10 s
-./gradlew :app:assembleDebug      # debug APK ≈ 11 MB
+./gradlew :app:assembleDebug      # debug APK ≈ 11.5 MB
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -221,7 +221,7 @@ assets/                    README 资源
 
 - [x] **v0.1** 采集 / 存储 / 状态机 / 真机验收
 - [x] **v0.2** 刚体物理核 / 在线投掷 / 7 条真机夹具全部停稳
-- [x] **v0.2.1** 崩溃恢复不重复记爻 / CI / lint 0 issues / APK 0.89 MB
+- [x] **v0.2.1** 崩溃恢复不重复记爻 / CI / lint 0 issues / APK 1.2 MB
 - [ ] 录制计时与缓冲收进纯 reducer
 - [ ] 真机手感验收 + baseline profile
 - [ ] 卦名与变爻（可选，且默认关闭）
