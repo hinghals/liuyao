@@ -36,7 +36,7 @@ gradle :core:slowTest                  # 统计测试（N=200，约 50 s）
 gradle :core:slowTest -Dstats.n=2000   # 规范要求的规模（约 13 min）
 ```
 
-首跑约 15 s（冷启动 + 150 个测试）；守护进程热起来后 `clean test` 约 7 s。
+首跑约 15 s（冷启动 + 152 个测试）；守护进程热起来后 `clean test` 约 7 s。
 
 打 APK（`app` 模块，AGP 9.5.3）：
 
@@ -346,6 +346,7 @@ N=200 时是 `[21, 80, 73, 26]` = `[0.105, 0.400, 0.365, 0.130]`，`chi2 = 0.476
 | 重开时 `cast.reset()` 和 `traces.clear()` 在主线程做 fsync/删除 | 重开移到 `Dispatchers.IO`，UI 显示 `resetting`；列表读取也改到 IO，控制器只接收 `updateRows(rows)` |
 | `CoinField` 在 IDLE 也每帧重绘透明铜钱，并在 draw 阶段写 snapshot state | 帧循环按 `alpha` 启停；删除 draw 里的性能统计 state 写入 |
 | UI 状态是 `phase` + 5 个布尔，Composable 靠 if 顺序猜 | 新增封闭 `CaptureStatus`（`WaitingForSensor/Idle/WaitingForMotion/Recording/Settling/Committing/Solving/PendingCast/Resetting/Complete/Error`），`CaptureScreen` 只 `when(status)`；新增 61/61b 归约/优先级测试 |
+| 控制器阶段靠 `phase` + boolean 互相校验 | 抽出纯 `CaptureMachine`（Idle → WaitingForMotion → Recording → Settling → Committing → Idle），非法边幂等；新增 62/62b 合法/非法边测试 |
 | `ui` 直接依赖 `TraceStore`/`Solver`，`CastUseCase` 直接依赖具体存储 | 新增 `TraceRepository` / `SessionRepository` 端口（`Repositories.kt`），`TraceStore` / `SessionStore` 实现；`CastUseCase`、`CaptureController`、`TraceCommitter` 只依赖端口 |
 | A3 只扫 core，`CoinArt` 469 行仍能过 | `CoinArt` 拆成 `CoinArt`(347) + `CoinArtStyle` + `CoinArtShapes`；A3 扩到 `app`，全仓单文件 ≤400 行 |
 | 版本散落在 build 文件；没有 CI | `gradle/libs.versions.toml` 收敛 AGP/Kotlin/Compose/JUnit/lifecycle；`.github/workflows/ci.yml` 跑 `:core:test`、`:app:lintDebug` + `:app:assembleDebug` |
@@ -354,9 +355,9 @@ N=200 时是 `[21, 80, 73, 26]` = `[0.105, 0.400, 0.365, 0.130]`，`chi2 = 0.476
 | lint 有 9 条 warning | 修 Modifier 参数顺序、补应用图标、KTX transform；`app/lint.xml` 只抑制有产品理由的 5 类，`lintDebug` 输出 **0 issues** |
 | `ParamsHashTest` 漏测 `holeSide` / `spinFrictionGain` | 补上两个 variant（34 条），手写计数改为 34 |
 
-新增测试：`42f/42g/42h`（v2 审计字段、v1 迁移、旧 pending）、`43m`（重复恢复）、`43n`（并发写回）、`43o`（审计字段落盘）、`60`（后台提交）、`61/61b`（UI 状态归约）。`gradle :core:test` 现在 **150 个测试全绿**；A3 同时扫 core 与 app。
+新增测试：`42f/42g/42h`（v2 审计字段、v1 迁移、旧 pending）、`43m`（重复恢复）、`43n`（并发写回）、`43o`（审计字段落盘）、`60`（后台提交）、`61/61b`（UI 状态归约）、`62/62b`（采集阶段状态机）。`gradle :core:test` 现在 **152 个测试全绿**；A3 同时扫 core 与 app。
 
-**尚未做（评审里的 P1/P2）**：UI 已有封闭 `CaptureStatus`，但控制器的内部 reducer 仍是 enum + 布尔；`CastUseCase.reset()` 仍是同步 API（APP 已放到 IO）；Gradle wrapper、detekt/ktlint 未做（CI 用 `setup-gradle` 跑 9.9.3）；baseline profile、macrobenchmark 未做；真机手摇的六爻体验验收还没做。
+**尚未做（评审里的 P1/P2）**：UI 有封闭 `CaptureStatus`、采集阶段有纯 `CaptureMachine`，但录制计时/缓冲仍是控制器字段，尚未做成完整 reducer；`CastUseCase.reset()` 仍是同步 API（APP 已放到 IO）；Gradle wrapper、detekt/ktlint 未做（CI 用 `setup-gradle` 跑 9.9.3）；baseline profile、macrobenchmark 未做；真机手摇的六爻体验验收还没做。
 
 ## 代码质量约定
 
@@ -582,6 +583,7 @@ SensorRecorderTest    20 样本数  21 双流独立  22 缓冲上限  23 幂等
 CaptureControllerTest 25 按下进入录制  26 松手保存并跳摘要（端到端）  26b 断流兜底
                       26c 饱和写进文件 flags  27 列表回放校验  28 空列表  60 后台提交
 CaptureStatusTest     61 状态归约  61b 忙碌优先级
+CaptureMachineTest    62 合法边  62b 非法边幂等
 RealDeviceTraceTest   29 夹具自洽  29b 夹具覆盖
 ParamsHashTest        30 默认值同 §3  30b 哈希稳定  30c 每个字段都进 Θ（34 variants）  30d 全部已知差异
 EngineReplayTest      31 同输入两次摘要相同  31b 初态不同则摘要不同  31c 输入哈希与摘要

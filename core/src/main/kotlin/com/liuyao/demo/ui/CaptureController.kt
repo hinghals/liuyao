@@ -54,6 +54,9 @@ class CaptureController(
 
     private val committer = TraceCommitter(store, solver, commitExecutor, onTraceSaved)
 
+    /** 采集阶段的纯状态机；`state.phase` 是它的投影。 */
+    private val machine = CaptureMachine()
+
     /** 正在后台提交：期间不再重复收尾。 */
     @Volatile
     private var committing = false
@@ -93,11 +96,6 @@ class CaptureController(
      */
     private var seenMotion = false
 
-    /** 收到过多少条原始样本（诊断：证明传感器是否真的在供数）。 */
-    @Volatile
-    var samplesSeen: Int = 0
-        private set
-
     /** 传感器监听器是否已经注册（预热过）。 */
     private var sourceRunning = false
 
@@ -110,12 +108,9 @@ class CaptureController(
     /** 防抖判定器：区分"真的在摇"与"拿起手机碰了一下"。 */
     private val arm = ShakeArm()
 
-    /** 诊断用：防抖判定器的内部状态（只读，开销可忽略）。 */
-    val armDebug: ShakeArm get() = arm
-
     /** 点一下：进入"等待摇动"状态。没摇就一直等，**不录、不算**。 */
     fun start() {
-        if (state.phase != CapturePhase.IDLE) return
+        if (!machine.start()) return
         firstTsNs = -1L
         lastUs = 0
         quietSinceUs = -1
@@ -160,7 +155,7 @@ class CaptureController(
      * @return 是否真的重新注册了
      */
     fun restartSensorsIfStale(): Boolean {
-        if (state.phase != CapturePhase.IDLE) return false
+        if (machine.state != CaptureMachineState.Idle) return false
         if (sensorAlive) return false
         source.stop()
         sourceRunning = false
@@ -178,10 +173,9 @@ class CaptureController(
 
     /** 传感器回调入口。 */
     fun onSample(sample: Sample) {
-        samplesSeen++
         liveness.onSample()
         // 预热期（还没点开始）来的样本直接丢：不录、也不动状态
-        if (state.phase == CapturePhase.IDLE) return
+        if (machine.state == CaptureMachineState.Idle) return
         // 还没开始录：先"试录"，再由 ShakeArm 决定这一下算不算真的摇了。
         // 为什么要试录：真摇的开头几十毫秒不能丢；误触时整份丢弃。
         if (!recordingBegan) {
@@ -207,8 +201,10 @@ class CaptureController(
                     tentative = false
                     recordingBegan = true
                     seenMotion = true
+                    machine.armed()
                     onRecordingStarted?.invoke(startedAtNs)
-                    state = state.copy(motion = readout, waitingForMotion = false)
+                    state = state.copy(motion = readout)
+                    syncPhase()
                 }
 
                 ShakeArm.Verdict.ABANDONED -> {
@@ -216,7 +212,9 @@ class CaptureController(
                     tentative = false
                     recorder.abandon()
                     firstTsNs = -1L
-                    state = state.copy(motion = readout, waitingForMotion = true)
+                    machine.abandon()
+                    state = state.copy(motion = readout)
+                    syncPhase()
                     return
                 }
 
@@ -224,7 +222,8 @@ class CaptureController(
                     // 观察期：样本照存（铜钱也跟着动），但还不算正式投掷
                     recorder.onSample(sample)
                     onSampleTap?.invoke(sample)
-                    state = state.copy(motion = readout, waitingForMotion = true)
+                    state = state.copy(motion = readout)
+                    syncPhase()
                     return
                 }
             }
@@ -261,13 +260,16 @@ class CaptureController(
             if (us - quietSinceUs >= quietUs) {
                 recorder.stop() // 摇动结束：尾巴从这一刻算
                 releaseUs = us
-                state = state.copy(phase = CapturePhase.TAIL, elapsedUs = us)
+                machine.quiet(us)
+                state = state.copy(elapsedUs = us)
+                syncPhase()
             }
         } else {
             quietSinceUs = -1
             if (!quiet) seenMotion = true
         }
-        state = state.copy(elapsedUs = us, waitingForMotion = !seenMotion)
+        state = state.copy(elapsedUs = us)
+        syncPhase()
     }
 
     /**
@@ -297,7 +299,7 @@ class CaptureController(
     /** 兜底收尾：样本断流时由外部定时器调用（传感器死了也要能落盘）。 */
     fun forceFinish() {
         if (committing) return
-        if (state.phase == CapturePhase.TAIL) finalize(recorder.snapshot())
+        if (machine.state is CaptureMachineState.Settling) finalize(recorder.snapshot())
     }
 
     /**
@@ -320,6 +322,7 @@ class CaptureController(
         // 在途提交可能已经写了轨迹；忽略它回来的状态更新，pending 留给下次启动补投
         commitGeneration++
         committing = false
+        machine.reset()
         if (state.phase != CapturePhase.IDLE || state.committing) {
             state = CaptureUiState(phase = CapturePhase.IDLE, rows = state.rows)
         }
@@ -347,19 +350,23 @@ class CaptureController(
 
         // 一条样本都没有：丢弃，不落盘
         if (recorder.sampleCount == 0) {
+            machine.reset()
             state = CaptureUiState(phase = CapturePhase.IDLE, rows = state.rows)
             return
         }
 
+        if (!machine.beginCommit()) return
         committing = true
         val generation = ++commitGeneration
         val accelRange = source.accelRange
         val gyroRange = source.gyroRange
         state = state.copy(committing = true, error = null)
+        syncPhase()
 
         committer.submit(recorded, accelRange, gyroRange) { result ->
             if (generation != commitGeneration) return@submit
             committing = false
+            machine.done()
             state = CaptureUiState(
                 phase = CapturePhase.IDLE,
                 rows = if (result.rows.isEmpty()) state.rows else result.rows,
@@ -367,6 +374,11 @@ class CaptureController(
                 error = result.error,
             )
         }
+    }
+
+    /** 把纯状态机映射回 `CaptureUiState` 的向后兼容字段。 */
+    private fun syncPhase() {
+        state = state.withMachine(machine.state)
     }
 
     companion object {
