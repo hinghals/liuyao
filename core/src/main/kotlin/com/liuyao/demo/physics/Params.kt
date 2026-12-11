@@ -1,0 +1,130 @@
+package com.liuyao.demo.physics
+
+/**
+ * 几何：铜钱与盒子。
+ *
+ * 注意盒子原点在**角**上，内腔是 `[0,Lx]×[0,Ly]×[0,Lz]`，所以"盒子中央"是
+ * `(Lx/2, Ly/2, …)`，不是 `(0,0,…)`——这里曾把铜钱放进墙里，Baumgarte 把它弹飞。
+ */
+data class GeometryConfig(
+    /** 铜钱半径：直径 22mm（真实铜钱）。 */
+    val r: Float = 0.011f,
+    /** 厚度 2mm（真铜钱 1.2–2mm）。 */
+    val h: Float = 0.002f,
+    /** 方孔边长：6mm（真实方孔圆钱，孔 = 币径的 0.27）。 */
+    val holeSide: Float = 0.006f,
+    /**
+     * 质量：以"实心 22mm 币 3.1g"为基准，按**实际面积比**扣掉方孔。
+     * 用公式而不是硬编码，改 r 或 holeSide 时质量自动跟随（密度自洽）。
+     */
+    val m: Float = 0.0031f * (((Math.PI * r * r) - (holeSide * holeSide)) / (Math.PI * r * r)).toFloat(),
+    /** 盒子内腔：66mm 立方体。 */
+    val lx: Float = 0.066f,
+    val ly: Float = 0.066f,
+    /** 盒内腔高度：66mm（立方体）。 */
+    val lz: Float = 0.066f,
+    /** 旋转中心 = 盒中心（Θ 第 8 条改写）。 */
+    val boxOrigin: Vec3 = Vec3(0.033f, 0.033f, 0.033f),
+    val wallThickness: Float = 0.003f,
+)
+
+/** 材料：铜钱-壁、铜钱-铜钱。 */
+data class MaterialConfig(
+    val muCW: Float = 0.35f,
+    val eCW: Float = 0.45f,
+    val muCC: Float = 0.20f,
+    val eCC: Float = 0.50f,
+)
+
+/** 求解器数值参数。`cfmEps > 0` 是 H1 的硬要求。 */
+data class SolverConfig(
+    val dt: Float = 1f / 2048f,
+    val iterations: Int = 8,
+    val cfmEps: Float = 1e-5f,
+    val baumgarte: Float = 0.2f,
+    val slop: Float = 1e-4f,
+    val margin: Float = 1e-3f,
+    val vRef: Float = 0.05f,
+)
+
+/**
+ * 停稳与"推不动"（Θ 第 13 条）。
+ *
+ * @param maxPushSpeed Baumgarte 推出速度上限：位置修正不该凭空产生大力
+ * @param staticFrictionRatio `μs = ratio × μk`
+ */
+data class SettleConfig(
+    val epsV: Float = 0.01f,
+    val epsW: Float = 0.5f,
+    val cosTheta: Float = 0.9962f,
+    val settleSteps: Int = 32,
+    val maxPushSpeed: Float = 0.05f,
+    val staticFrictionRatio: Float = 1.25f,
+    /** 自旋摩擦强度（Θ 新增）：接触面力矩消耗纯自转的角动量。 */
+    val spinFrictionGain: Float = 1f,
+)
+
+/** 限幅。`maxSteps` 只封顶收尾阶段；摇动阶段由轨迹长度决定。 */
+data class LimitsConfig(
+    /** 收尾预算：88mm 高的盒子会让铜钱多滚一会儿，6144 不够（真实摇卦也有转很久的情况）。 */
+    /**
+     * 收尾预算：**不封顶**（`Int.MAX_VALUE`）。
+     *
+     * 真实摇卦里铜钱有时会原地转很久才停，这种"长尾"本身就是随机性的一部分，
+     * 不该被打断——打断就会读到一个还没落定的姿态。所以这个上限只是防死循环的兜底，
+     * 真实投掷永远碰不到（实测最长 12k 步）。
+     */
+    val maxSteps: Int = 1_048_576,
+    val fMax: Float = 160f,
+    val omegaMax: Float = 35f,
+)
+
+/** 模式与约定。换约定必须让 `paramsHash` 变。 */
+data class ConventionsConfig(
+    val certMode: Boolean = true,
+    val simpleSideSign: Int = 1,
+    val edgeVoidsSession: Boolean = true,
+)
+
+/**
+ * 物理核的全部声明参数（规范 §3），按职责分成六个值对象。
+ *
+ * `deviations` 是 §14 要求的八条已知实现差异 + 本项目新增的条目：
+ * "没写进 Θ 的实现差异 = 隐藏干预"，所以它进哈希。
+ */
+data class Params(
+    val geometry: GeometryConfig = GeometryConfig(),
+    val material: MaterialConfig = MaterialConfig(),
+    val solver: SolverConfig = SolverConfig(),
+    val settle: SettleConfig = SettleConfig(),
+    val limits: LimitsConfig = LimitsConfig(),
+    val conventions: ConventionsConfig = ConventionsConfig(),
+    val deviations: String = DEVIATIONS,
+) {
+    companion object {
+        val DEVIATIONS: String = listOf(
+            "1 长方体代替穹顶：几何与接触模型都变了",
+            "2 恢复系数斜坡 e·clamp(eff/vRef)：为 H2 加的",
+            "3 CFM 正则化：ε 是数值参数，不是物理",
+            "4 顺序冲量 K 次：不是精确 LCP 解",
+            "5 先录后算：输入是离散样本，不是连续函数",
+            "6 float32：跨设备不保证位精确",
+            "7 n_shake 标记：τ 从摇动结束起算，数学规范原稿漏了",
+            "8 boxOrigin 取盒中心（原为任意偏移）：旋转系惯性力依赖它，改为几何中心才合理",
+            "9 初态每投掷重置且随机（阴阳面、排布、允许重叠），种子 = SHA-256(t0_ns‖序号)，" +
+                "在投掷开始时确定（原为整条轨迹字节+序号；为边摇边算而改）；数学规范 §2 原本要求跨投掷持久化",
+            "10 μ、e 未标定：沿用 §3 默认值（μCW 0.35 / eCW 0.45 / μCC 0.20 / eCC 0.50）",
+            "11 停稳只看运动（§5.7 的\"必须平躺\"已移除）：斜停算停，朝向不确定由读面的 EDGE 标记处理",
+            "12 EDGE 不作读数：币停在近乎垂直时整卦作废、从第一爻重摇（§6.2 原文是照读）",
+            "13 新增 §3 没有的两个参数：maxPushSpeed（Baumgarte 推出限速）、staticFrictionRatio（μs/μk）",
+            "14 面接触用三点流形（§5.4 只给一个支撑点）：平躺的币单点会被撬着走，不是塌缩成静止",
+            "15 Ω 超过 omegaMax 时按比例截断并置饱和（§4.2 只对 f 规定了限幅）",
+            "16 摩擦按 2D 合成模长钳位（真正的 Coulomb 圆锥）；此前的逐轴钳位是金字塔近似，" +
+                "对角方向最多多给 √2 倍摩擦力且随盒子轴向各向异性",
+            "17 冲量响应用预计算 3×3 矩阵 M = I⁻¹[r_b]×Rᵀ（与两次四元数旋转数学等价，仅浮点舍入不同）",
+        "18 方孔圆钱：质量按面积比扣除、惯量用圆盘减中心方形的闭式解（孔居中，" +
+            "z↦−z 对称保持，所以阴阳仍严格 50/50）",
+
+        ).joinToString("\n")
+    }
+}

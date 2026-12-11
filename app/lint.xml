@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- 六爻需要 400Hz 的加速度/陀螺采样，HIGH_SAMPLING_RATE_SENSORS 是产品前提 -->
+    <issue id="HighSamplingRate" severity="ignore" />
+
+    <!-- 单屏摇卦 UI 固定竖屏；横屏/ChromeOS 不是当前产品形态 -->
+    <issue id="LockedOrientationActivity" severity="ignore" />
+    <issue id="DiscouragedApi" severity="ignore" />
+
+    <!-- 绘制代码手动管理 Canvas save/restore，嵌套 transform 比 KTX 扩展更直观 -->
+    <issue id="UseKtx" severity="ignore" />
+
+    <!-- lifecycle-runtime-compose 的 lint.jar 与当前 lint 版本不兼容；不影响运行时 -->
+    <issue id="ObsoleteLintCustomCheck" severity="ignore" />
+</lint>

@@ -1,0 +1,152 @@
+{
+    "version":  1,
+    "traces":  [
+                   {
+                       "id":  "a4d7b99d6508456a",
+                       "file":  "a4d7b99d6508456a.lytr",
+                       "sha256":  "a4d7b99d6508456a4ae0ee8d87d4d7230f53ac3933768145ee44f76080236ec0",
+                       "t0_ns":  1796890682068000000,
+                       "stats":  {
+                                     "accel_n":  2781,
+                                     "gyro_n":  2781,
+                                     "duration_us":  6996194,
+                                     "accel_gaps":  0,
+                                     "gyro_gaps":  0,
+                                     "ts_back":  0,
+                                     "max_f":  98.01503,
+                                     "max_w":  12.232313,
+                                     "saturated":  true
+                                 },
+                       "solution":  {
+                                        "solver":  "stub-v1",
+                                        "payload":  "{\"shaky_hash\":\"a4d7b99d6508456a4ae0ee8d87d4d7230f53ac3933768145ee44f76080236ec0\"}"
+                                    }
+                   },
+                   {
+                       "id":  "66a35bbd3b3560e9",
+                       "file":  "66a35bbd3b3560e9.lytr",
+                       "sha256":  "66a35bbd3b3560e9a66c8949397db23d5f9e3de26384981931bd55fda9b0a85c",
+                       "t0_ns":  1796890436705000000,
+                       "stats":  {
+                                     "accel_n":  2419,
+                                     "gyro_n":  2418,
+                                     "duration_us":  6085129,
+                                     "accel_gaps":  0,
+                                     "gyro_gaps":  0,
+                                     "ts_back":  0,
+                                     "max_f":  50.7353,
+                                     "max_w":  8.484521,
+                                     "saturated":  false
+                                 },
+                       "solution":  {
+                                        "solver":  "stub-v1",
+                                        "payload":  "{\"shaky_hash\":\"66a35bbd3b3560e9a66c8949397db23d5f9e3de26384981931bd55fda9b0a85c\"}"
+                                    }
+                   },
+                   {
+                       "id":  "216f71d84cec826c",
+                       "file":  "216f71d84cec826c.lytr",
+                       "sha256":  "216f71d84cec826cc6af16199487bcd9ea298e379923403c4bd1ee77a931ed5f",
+                       "t0_ns":  1796890340954000000,
+                       "stats":  {
+                                     "accel_n":  3176,
+                                     "gyro_n":  3176,
+                                     "duration_us":  7990368,
+                                     "accel_gaps":  0,
+                                     "gyro_gaps":  0,
+                                     "ts_back":  0,
+                                     "max_f":  9.794581,
+                                     "max_w":  0.005542802,
+                                     "saturated":  false
+                                 },
+                       "solution":  {
+                                        "solver":  "stub-v1",
+                                        "payload":  "{\"shaky_hash\":\"216f71d84cec826cc6af16199487bcd9ea298e379923403c4bd1ee77a931ed5f\"}"
+                                    }
+                   },
+                   {
+                       "id":  "f2af4edc8f6a9d4b",
+                       "file":  "f2af4edc8f6a9d4b.lytr",
+                       "sha256":  "f2af4edc8f6a9d4b06f5fb16dce40903610c8ff81036fcb4e7d3f8bdfdb91dad",
+                       "t0_ns":  1796890290828000000,
+                       "stats":  {
+                                     "accel_n":  12709,
+                                     "gyro_n":  12709,
+                                     "duration_us":  31981844,
+                                     "accel_gaps":  0,
+                                     "gyro_gaps":  0,
+                                     "ts_back":  0,
+                                     "max_f":  9.813602,
+                                     "max_w":  0.0041728476,
+                                     "saturated":  false
+                                 },
+                       "solution":  {
+                                        "solver":  "stub-v1",
+                                        "payload":  "{\"shaky_hash\":\"f2af4edc8f6a9d4b06f5fb16dce40903610c8ff81036fcb4e7d3f8bdfdb91dad\"}"
+                                    }
+                   },
+                   {
+                       "id":  "46edc554a3737121",
+                       "file":  "46edc554a3737121.lytr",
+                       "sha256":  "46edc554a3737121489f09cb537eb871c83f34c5e275a420518ed9e600631058",
+                       "t0_ns":  1796890198507000000,
+                       "stats":  {
+                                     "accel_n":  1980,
+                                     "gyro_n":  1978,
+                                     "duration_us":  4980515,
+                                     "accel_gaps":  0,
+                                     "gyro_gaps":  0,
+                                     "ts_back":  0,
+                                     "max_f":  9.787529,
+                                     "max_w":  0.003242202,
+                                     "saturated":  false
+                                 },
+                       "solution":  {
+                                        "solver":  "stub-v1",
+                                        "payload":  "{\"shaky_hash\":\"46edc554a3737121489f09cb537eb871c83f34c5e275a420518ed9e600631058\"}"
+                                    }
+                   },
+                   {
+                       "id":  "a6479e536e595804",
+                       "file":  "a6479e536e595804.lytr",
+                       "sha256":  "a6479e536e5958044b4f793fa7f85f6679a7e94bb8f6fc5a1f7ca30dddcadaa5",
+                       "t0_ns":  1796890190170000000,
+                       "stats":  {
+                                     "accel_n":  1980,
+                                     "gyro_n":  1978,
+                                     "duration_us":  4980545,
+                                     "accel_gaps":  0,
+                                     "gyro_gaps":  0,
+                                     "ts_back":  0,
+                                     "max_f":  9.7846575,
+                                     "max_w":  0.0029714003,
+                                     "saturated":  false
+                                 },
+                       "solution":  {
+                                        "solver":  "stub-v1",
+                                        "payload":  "{\"shaky_hash\":\"a6479e536e5958044b4f793fa7f85f6679a7e94bb8f6fc5a1f7ca30dddcadaa5\"}"
+                                    }
+                   },
+                   {
+                       "id":  "972024a5bd990030",
+                       "file":  "972024a5bd990030.lytr",
+                       "sha256":  "972024a5bd990030c0b1f19ea1f783044c65016955956a87e8695020a1661b5d",
+                       "t0_ns":  1796890171355000000,
+                       "stats":  {
+                                     "accel_n":  1978,
+                                     "gyro_n":  1978,
+                                     "duration_us":  4975609,
+                                     "accel_gaps":  0,
+                                     "gyro_gaps":  0,
+                                     "ts_back":  0,
+                                     "max_f":  9.82532,
+                                     "max_w":  0.0033624303,
+                                     "saturated":  false
+                                 },
+                       "solution":  {
+                                        "solver":  "stub-v1",
+                                        "payload":  "{\"shaky_hash\":\"972024a5bd990030c0b1f19ea1f783044c65016955956a87e8695020a1661b5d\"}"
+                                    }
+                   }
+               ]
+}

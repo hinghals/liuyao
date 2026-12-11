@@ -1,0 +1,14 @@
+# 签名与本地配置：绝不入库
+keystore/
+*.jks
+*.keystore
+local.properties
+
+# 构建产物
+build/
+.gradle/
+.kotlin/
+dist/
+*.apk
+.idea/
+
