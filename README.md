@@ -28,20 +28,22 @@ Kotlin 2.5.0 确实支持 JVM target 27，但这里**故意不产出 27 的字�
 `java { sourceCompatibility/targetCompatibility = 17 }` 让 `compileJava` 与
 `compileKotlin` 一致——Gradle 9 会校验这一致性，不一致直接失败。
 
-系统安装的 Gradle 即可，不需要 wrapper：
+工程带 Gradle wrapper（9.9.3）；Windows 用 `gradlew`，macOS/Linux 用 `./gradlew`：
 
 ```
-gradle :core:test                      # 快测试（约 10 s）
-gradle :core:slowTest                  # 统计测试（N=200，约 50 s）
-gradle :core:slowTest -Dstats.n=2000   # 规范要求的规模（约 13 min）
+gradlew :core:test                      # 快测试（约 10 s）
+gradlew :core:slowTest                  # 统计测试（N=200，约 50 s）
+gradlew :core:slowTest -Dstats.n=2000   # 规范要求的规模（约 13 min）
 ```
+
+wrapper 的 distribution URL 是 `services.gradle.org`；如果本机网络拦截下载，回退到系统 Gradle 9.9.3 即可（命令相同，把 `gradlew` 换成 `gradle`）。
 
 首跑约 15 s（冷启动 + 152 个测试）；守护进程热起来后 `clean test` 约 7 s。
 
 打 APK（`app` 模块，AGP 9.5.3）：
 
 ```
-gradle :app:assembleDebug
+gradlew :app:assembleDebug
 # 产物：app/build/outputs/apk/debug/app-debug.apk（约 11 MB）
 ```
 
@@ -351,13 +353,14 @@ N=200 时是 `[21, 80, 73, 26]` = `[0.105, 0.400, 0.365, 0.130]`，`chi2 = 0.476
 | A3 只扫 core，`CoinArt` 469 行仍能过 | `CoinArt` 拆成 `CoinArt`(347) + `CoinArtStyle` + `CoinArtShapes`；A3 扩到 `app`，全仓单文件 ≤400 行 |
 | 版本散落在 build 文件；没有 CI | `gradle/libs.versions.toml` 收敛 AGP/Kotlin/Compose/JUnit/lifecycle；`.github/workflows/ci.yml` 跑 `:core:test`、`:app:lintDebug` + `:app:assembleDebug` |
 | 项目没有版本库 | `git init` + baseline commit，`v0.2.1` tag；`.gitignore` 覆盖 build/dist/keystore/local.properties |
+| 依赖系统 Gradle | 加入 wrapper（`gradlew` / `gradlew.bat` / `gradle-wrapper.jar`，distribution 9.9.3） |
 | release 不裁剪（8.4 MB），R8 一直没开 | release 开启 R8 + resource shrink，APK 约 **0.89 MB**；补 ViewModel 反射 keep 规则；真机启动、投爻、冷重启通过 |
 | lint 有 9 条 warning | 修 Modifier 参数顺序、补应用图标、KTX transform；`app/lint.xml` 只抑制有产品理由的 5 类，`lintDebug` 输出 **0 issues** |
 | `ParamsHashTest` 漏测 `holeSide` / `spinFrictionGain` | 补上两个 variant（34 条），手写计数改为 34 |
 
 新增测试：`42f/42g/42h`（v2 审计字段、v1 迁移、旧 pending）、`43m`（重复恢复）、`43n`（并发写回）、`43o`（审计字段落盘）、`60`（后台提交）、`61/61b`（UI 状态归约）、`62/62b`（采集阶段状态机）。`gradle :core:test` 现在 **152 个测试全绿**；A3 同时扫 core 与 app。
 
-**尚未做（评审里的 P1/P2）**：UI 有封闭 `CaptureStatus`、采集阶段有纯 `CaptureMachine`，但录制计时/缓冲仍是控制器字段，尚未做成完整 reducer；`CastUseCase.reset()` 仍是同步 API（APP 已放到 IO）；Gradle wrapper、detekt/ktlint 未做（CI 用 `setup-gradle` 跑 9.9.3）；baseline profile、macrobenchmark 未做；真机手摇的六爻体验验收还没做。
+**尚未做（评审里的 P1/P2）**：UI 有封闭 `CaptureStatus`、采集阶段有纯 `CaptureMachine`，但录制计时/缓冲仍是控制器字段，尚未做成完整 reducer；`CastUseCase.reset()` 仍是同步 API（APP 已放到 IO）；detekt/ktlint 未做（Android Lint 已 0 issues）；baseline profile、macrobenchmark 未做；真机手摇的六爻体验验收还没做。
 
 ## 代码质量约定
 
