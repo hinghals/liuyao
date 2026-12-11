@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="LIU YAO">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#06090d"/>
+      <stop offset="0.55" stop-color="#0a1017"/>
+      <stop offset="1" stop-color="#0e1721"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.55">
+      <stop offset="0" stop-color="#c9a45c" stop-opacity="0.16"/>
+      <stop offset="0.55" stop-color="#c9a45c" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#c9a45c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#f3ddb0"/>
+      <stop offset="0.45" stop-color="#c9a45c"/>
+      <stop offset="1" stop-color="#8a6a2f"/>
+    </linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9a45c" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#c9a45c" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#c9a45c" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="blur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="320" fill="url(#bg)"/>
+  <rect width="1280" height="320" fill="url(#glow)"/>
+
+  <!-- left: coin -->
+  <g transform="translate(268 160)">
+    <circle r="78" fill="none" stroke="url(#gold)" stroke-width="3" opacity="0.28" filter="url(#blur)"/>
+    <circle r="72" fill="#0b1118" stroke="url(#gold)" stroke-width="2.5"/>
+    <circle r="60" fill="none" stroke="url(#gold)" stroke-width="1" opacity="0.45"/>
+    <rect x="-17" y="-17" width="34" height="34" fill="none" stroke="url(#gold)" stroke-width="2.5"/>
+    <g stroke="url(#gold)" stroke-width="2" stroke-linecap="round" opacity="0.75">
+      <path d="M0 -52 v-8"/>
+      <path d="M0 52 v8"/>
+      <path d="M-52 0 h-8"/>
+      <path d="M52 0 h8"/>
+    </g>
+  </g>
+
+  <!-- right: hexagram 地天泰 (lower three yang, upper three yin) -->
+  <g transform="translate(1012 160)" fill="url(#gold)">
+    <rect x="-66" y="-53" width="132" height="7" rx="3.5"/>
+    <rect x="-66" y="-33" width="132" height="7" rx="3.5"/>
+    <rect x="-66" y="-13" width="132" height="7" rx="3.5"/>
+    <rect x="-66" y="7" width="54" height="7" rx="3.5"/>
+    <rect x="12" y="7" width="54" height="7" rx="3.5"/>
+    <rect x="-66" y="27" width="54" height="7" rx="3.5"/>
+    <rect x="12" y="27" width="54" height="7" rx="3.5"/>
+    <rect x="-66" y="47" width="54" height="7" rx="3.5"/>
+    <rect x="12" y="47" width="54" height="7" rx="3.5"/>
+  </g>
+
+  <!-- separators -->
+  <line x1="470" y1="56" x2="470" y2="264" stroke="url(#fade)" stroke-width="1"/>
+  <line x1="810" y1="56" x2="810" y2="264" stroke="url(#fade)" stroke-width="1"/>
+
+  <!-- center text -->
+  <text x="640" y="88" text-anchor="middle" fill="#6f7d8a"
+        font-family="'JetBrains Mono','SF Mono',Consolas,monospace" font-size="11" letter-spacing="5">ANDROID · KOTLIN · COMPOSE</text>
+  <text x="640" y="182" text-anchor="middle" fill="url(#gold)"
+        font-family="'Noto Serif SC','Songti SC','Source Han Serif SC',serif" font-size="94" font-weight="600" letter-spacing="6">六爻</text>
+  <text x="640" y="218" text-anchor="middle" fill="#a9b6c3"
+        font-family="'Noto Serif SC','Songti SC','Source Han Serif SC',serif" font-size="19" letter-spacing="4">摇一摇，问一卦</text>
+  <line x1="586" y1="242" x2="694" y2="242" stroke="url(#gold)" stroke-width="1" opacity="0.6"/>
+  <text x="640" y="270" text-anchor="middle" fill="#55616d"
+        font-family="'JetBrains Mono','SF Mono',Consolas,monospace" font-size="10" letter-spacing="4">400 HZ · RIGID BODY · DETERMINISTIC</text>
+</svg>
