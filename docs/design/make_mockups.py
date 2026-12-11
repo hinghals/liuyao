@@ -318,7 +318,7 @@ def style_board():
     text(d, (72, 1240), "关 键 词", font(SERIF, 34), GOLD_LIGHT, "lm")
     text(d, (72, 1310), "静 · 灵 · 古 · 轻", font(SERIF, 50), MOON, "lm")
     text(d, (72, 1410), "夜观星象 / 铜钱落定 / 月光与灵光", font(SANS, 24), MIST, "lm")
-    img.save("docs/design/04-style-board.png")
+    img.crop((0, 0, W, 1500)).save("docs/design/04-style-board.png")
 
 
 if __name__ == "__main__":
