@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 六爻：上三爻为阴（断），下三爻为阳（连），地天泰 -->
+    <path android:fillColor="#8A6A1F" android:pathData="M31,22h18v2.6h-18z" />
+    <path android:fillColor="#8A6A1F" android:pathData="M59,22h18v2.6h-18z" />
+    <path android:fillColor="#8A6A1F" android:pathData="M31,29h18v2.6h-18z" />
+    <path android:fillColor="#8A6A1F" android:pathData="M59,29h18v2.6h-18z" />
+    <path android:fillColor="#8A6A1F" android:pathData="M31,36h18v2.6h-18z" />
+    <path android:fillColor="#8A6A1F" android:pathData="M59,36h18v2.6h-18z" />
+
+    <path android:fillColor="#8A6A1F" android:pathData="M31,69.4h46v2.6h-46z" />
+    <path android:fillColor="#8A6A1F" android:pathData="M31,76.4h46v2.6h-46z" />
+    <path android:fillColor="#8A6A1F" android:pathData="M31,83.4h46v2.6h-46z" />
+
+    <!-- 铜钱：外缘、币面、内圈、方孔 -->
+    <path
+        android:fillColor="#6E5210"
+        android:pathData="M54,25a29,29 0,1 0,0 58a29,29 0,1 1,0 -58" />
+    <path
+        android:fillColor="#C9A227"
+        android:pathData="M54,27a27,27 0,1 0,0 54a27,27 0,1 1,0 -54" />
+    <path
+        android:fillColor="#F0DCA6"
+        android:fillAlpha="0.22"
+        android:pathData="M50,48a21,21 0,1 0,0 42a21,21 0,1 1,0 -42" />
+    <path
+        android:strokeColor="#8A6A1F"
+        android:strokeWidth="1.2"
+        android:fillColor="#00000000"
+        android:pathData="M54,31a23,23 0,1 0,0 46a23,23 0,1 1,0 -46" />
+    <path
+        android:fillColor="#120D07"
+        android:pathData="M48.3,48.3h11.4v11.4h-11.4z" />
+    <path
+        android:strokeColor="#F0DCA6"
+        android:strokeWidth="1.0"
+        android:fillColor="#00000000"
+        android:pathData="M48.3,48.3h11.4v11.4h-11.4z" />
+</vector>

@@ -64,6 +64,14 @@ Gradle 判定抖动后直接杀守护进程（`JVM garbage collector is thrashin
 | minSdk | 26 | 不变 |
 
 
+## 应用图标
+
+![六爻应用图标](docs/icon-preview.png)
+
+深墨底 + 古铜钱 + 六爻：上三爻为阴（断），下三爻为阳（连），取“地天泰”。
+Android 侧是 adaptive icon（背景/前景/monochrome 三层），支持 Android 13 主题图标；
+预览图由 `docs/make_icon_preview.py` 生成。
+
 ## 结构
 
 ```
