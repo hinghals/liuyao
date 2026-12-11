@@ -25,11 +25,15 @@ jobs:
           # The repo's wrapper jar is not in Gradle's published checksum list.
           validate-wrappers: false
 
-      # The runner image ships an Android SDK; only platform 37 / build-tools 37
-      # are missing. Accepting licenses from a pipe keeps sdkmanager non-interactive.
+      # The runner image ships an Android SDK, but its cmdline-tools are not on
+      # PATH; export them so sdkmanager can add platform 37 / build-tools 37.
       - name: Install Android platform / build-tools
         run: |
-          yes | sdkmanager --licenses > /dev/null
+          SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$SDK_ROOT/platform-tools:$PATH"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Unit tests + architecture / A3
