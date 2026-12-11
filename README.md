@@ -16,7 +16,7 @@
 [![Android](https://img.shields.io/badge/Android-26%20%E2%86%92%2037-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#run)
 [![Tests](https://img.shields.io/badge/tests-152%20passing-3E7C6A?style=for-the-badge)](#quality)
 [![Lint](https://img.shields.io/badge/lint-0%20issues-C9A45C?style=for-the-badge&logo=androidstudio&logoColor=white)](#quality)
-[![APK](https://img.shields.io/badge/APK-1.2%20MB-B33A3A?style=for-the-badge&logo=android&logoColor=white)](#run)
+[![Download](https://img.shields.io/badge/Download-APK%201.2%20MB-C9A45C?style=for-the-badge&logo=android&logoColor=white)](https://github.com/hinghals/liuyao/releases/latest)
 
 <br/>
 
@@ -120,6 +120,9 @@ flowchart LR
 <br/>
 
 ## <a id="run"></a>▶ 跑起来
+
+> [!TIP]
+> 不想编译？直接下载 [release APK](https://github.com/hinghals/liuyao/releases/latest)，`adb install -r liuyao.apk` 即可。
 
 需要 **JDK 27** 与 **Android SDK 37**（`local.properties` 里的 `sdk.dir`）。
 
