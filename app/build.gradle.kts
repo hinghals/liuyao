@@ -60,7 +60,7 @@ android {
             )
         }
         debug {
-            // 调试包保持原样：可与发布包共存于设备？不行（同 applicationId），
+            // 调试包保持原样：可与发布包共存？不行（同 applicationId），
             // 但至少包名一致，行为一致。
             applicationIdSuffix = ""
         }
