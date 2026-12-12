@@ -29,19 +29,19 @@ public final class LiveDiag {
     public static void main(String[] args) throws Exception {
         p = defaultParams();
         String[] ids = {
-                "e170e9d50a0e71b4", "80f32e2eceaf5ed1", "5330d18117d5a5f4",
-                "c93d499c3174710e", "0376dc0c59faa080", "def12bc64c475a7b",
+                "a560fd22c74ed3ca", "03a7a6f937a39bef", "7cffb6fee23a6886",
+                "531079e34b637edc", "06c2dce35aff22b8", "a9f80c1619af88e6",
         };
         long[] seeds = {
-                3795904261453846096L, -2580705265171638910L, -3818328019697821876L,
-                6820933896083175619L, -3748280972396480100L, 7360568125083575511L,
+                -2267812824616104964L, -603350021207274773L, -2486304002275131102L,
+                5978366703175301171L, 4367686592916772023L, 7905134696931800281L,
         };
 
         System.out.println();
         System.out.println(" 轨迹              摇动末   tau    摇动占比  摇完之后到停");
         System.out.println("-----------------------------------------------------------------");
         for (int i = 0; i < ids.length; i++) {
-            Path f = Path.of("build", "live2", ids[i] + ".lytr");
+            Path f = Path.of("build", "live3", ids[i] + ".lytr");
             if (!Files.exists(f)) continue;
             Trace tr = TraceCodec.INSTANCE.decode(Files.readAllBytes(f));
             int shakeEnd = (int) (tr.getShakeEndUs() / 1e6f / p.getSolver().getDt());

@@ -199,8 +199,9 @@ internal class Stepper(
                 //  - 摇晃本质是**转动**：只看向姿态窗口，±1° 的振荡睡得下去；
                 //  - 滑动本质是**平移**：用瞬时 |v|，被推着走的币（|v| > epsV）不会被打断。
                 // 只用位置窗口会把「以 20 mm/s 被推着走」的币也冻住（实测位移 0.38 mm 就停了）。
+                val moved = (coin.p - coin.sleepAnchorP).length() > params.settle.sleepMovePos
                 val turned = angleBetween(coin.sleepAnchorQ, coin.q) > params.settle.sleepMoveAngle
-                if (turned || coin.v.length() >= params.settle.epsV) {
+                if (moved || turned) {
                     coin.sleepTimer = 0
                     coin.sleepAnchorP = coin.p
                     coin.sleepAnchorQ = coin.q

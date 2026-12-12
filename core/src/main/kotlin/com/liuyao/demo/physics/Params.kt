@@ -58,6 +58,8 @@ data class SettleConfig(
     val settleSteps: Int = 32,
     /** 唤醒阈值：接触接近速度超过它就唤醒已睡眠的币（m/s）。取 vRef 量级。 */
     val wakeSpeed: Float = 0.05f,
+    /** 睡眠判据：窗口内允许的位置漂移（m）。0.15 mm——比匀速滑动的 0.31 mm 紧，比抖动的净值松。 */
+    val sleepMovePos: Float = 1.5e-4f,
     /** 睡眠判据：窗口内允许的姿态变化（rad）。2.9°。 */
     val sleepMoveAngle: Float = 0.05f,
     val maxPushSpeed: Float = 0.05f,
