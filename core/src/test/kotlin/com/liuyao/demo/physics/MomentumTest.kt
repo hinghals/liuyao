@@ -17,7 +17,7 @@ class MomentumTest {
     fun `34 无接触时总动量守恒到 1e-12，重力贡献精确可算`() {
         // 大盒子 + 拉开距离：三枚直径 25 mm，按默认 50 mm 盒子摆必然互相重叠
         // 要保证三枚币**互不接触也不碰墙**，所以显式用大盒子（龟壳的穹顶会碰到它们）。
-        val big = p.copy(geometry = p.geometry.copy(lx = 0.5f, ly = 0.5f, lz = 0.5f, shell = false))
+        val big = p.copy(geometry = p.geometry.copy(lx = 0.5f, ly = 0.5f, lz = 0.5f, container = ContainerShape.BOX))
         val state = SessionState(
             listOf(
                 Coin(p = Vec3(0.10f, 0.10f, 0.25f)),

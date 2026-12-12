@@ -78,10 +78,10 @@ internal class ContactGenerator(private val params: Params) {
     var coinContacts: Long = 0
         private set
 
-    private val dome = DomeSurface(params)
+    private val surface = ContainerSurface(params)
 
-    private val planes: List<Plane> = if (params.geometry.shell) {
-        // 龟壳：只有平底。穹顶由 domeContacts 处理。
+    private val planes: List<Plane> = if (params.geometry.container != ContainerShape.BOX) {
+        // 曲面容器（龟壳/球）：只剩平底，曲面由 surface.contacts 处理。
         listOf(plane(Vec3(0f, 0f, 1f), 0f))
     } else {
         listOf(
@@ -105,8 +105,8 @@ internal class ContactGenerator(private val params: Params) {
         for (plane in planes) {
             for (coin in state.coins) wallContacts(plane, coin, pool)
         }
-        if (params.geometry.shell) {
-            for (coin in state.coins) dome.contacts(coin, pool)
+        if (params.geometry.container != ContainerShape.BOX) {
+            for (coin in state.coins) surface.contacts(coin, pool)
         }
         for (i in state.coins.indices) {
             for (j in i + 1 until state.coins.size) {
