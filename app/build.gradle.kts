@@ -60,8 +60,9 @@ android {
             )
         }
         debug {
-            // 调试包保持原样：可与发布包共存？不行（同 applicationId），
-            // 但至少包名一致，行为一致。
+            // 调试包与发布包同 applicationId、不同签名：debug 盖不上 release，
+            // 只能先卸载。测试前请确认发布版的历史数据是否还要——卸载会清空。
+            // 若要并存，改成 applicationIdSuffix = ".debug"（届时 run-as 的包名也要跟着变）。
             applicationIdSuffix = ""
         }
     }
