@@ -56,7 +56,7 @@ public final class StandingDiag {
                 SessionState st = RandomInitial.INSTANCE.sample(seed, p);
                 ThrowResult r = Engine.INSTANCE.simulate(tr, st, p, seed);
                 total++;
-                if ((r.getBranches() & 4) != 0) edgeBranch++;
+                if ((r.getBranches() & 1) != 0) edgeBranch++;
                 for (Coin c : r.getFinalState().getCoins()) {
                     float a = axisUp(c);
                     finals.add(a);
