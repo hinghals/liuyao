@@ -28,15 +28,28 @@ $repoRoot = Resolve-Path (Join-Path $here "..\..") | Select-Object -ExpandProper
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 # ---- token ----
+# 优先级：环境变量 GH_TOKEN → %USERPROFILE%\.gh-token → git 已保存的凭据。
+# 最后一条是关键：`git push` 能免密，说明 credentials helper 里已经有一份
+# 有写权限的凭据，发布复用它即可，不必让用户再单独造一个 PAT。
 $token = $env:GH_TOKEN
 if (-not $token -and (Test-Path $TokenFile)) {
     $token = (Get-Content $TokenFile -Raw).Trim()
 }
 if (-not $token) {
+    $env:GIT_TERMINAL_PROMPT = "0"
+    $cred = "protocol=https`nhost=github.com`n`n" | git credential fill 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        $token = ($cred | Select-String '^password=(.*)$').Matches.Groups[1].Value
+    }
+    if ($token) {
+        Write-Host "[i] 使用 git 凭据管理器里已保存的 token" -ForegroundColor DarkGray
+    }
+}
+if (-not $token) {
     if ($DryRun) {
         $token = "DRYRUN-NO-TOKEN"
     } else {
-        throw "没有 token。建一个 $TokenFile，内容只有一行 ghp_xxx（不要贴到对话里）。"
+        throw "没有 token。建一个 $TokenFile，或先 `git push` 一次让凭据进管理器。"
     }
 }
 if ($token -notmatch '^(ghp_|github_pat_|gho_)') {
@@ -84,18 +97,22 @@ if ($DryRun) {
 }
 
 # ---- 1. 建 release（已存在则复用）----
+# 两个坑都在这里：
+#   · -Body 传 byte[] 而不给 -ContentType，PS 会按 form-urlencoded 发 → 422 Not Found/Validation
+#   · 用 Set-Content -Encoding utf8 落盘再 -InFile，PS 5.1 会加 BOM → 400 Problems parsing JSON
+# 所以：直接传字符串 + 显式 charset=utf-8，不落盘。
 $payload = @{
     tag_name   = $Tag
     name       = $Tag
     body       = $body
     draft      = $false
     prerelease = $false
-} | ConvertTo-Json -Depth 5
+} | ConvertTo-Json -Depth 3 -Compress
 
 $release = $null
 try {
     $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repo/releases" `
-        -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($payload)) @common
+        -Headers $headers -ContentType "application/json; charset=utf-8" -Body $payload @common
     Write-Host "[ok] 新建 release: $($release.html_url)" -ForegroundColor Green
 } catch {
     $code = $null
@@ -118,12 +135,13 @@ if ($existing.Count -gt 0) {
 $uploadHeaders = @{
     "Authorization" = "Bearer $token"
     "Accept"        = "application/vnd.github+json"
-    "Content-Type"  = "application/vnd.android.package-archive"
     "User-Agent"    = "liuyao-publish"
 }
+$uploadOpts = @{ Proxy = $Proxy; TimeoutSec = 300 }
 $asset = Invoke-RestMethod -Method Post -Headers $uploadHeaders `
+    -ContentType "application/vnd.android.package-archive" `
     -Uri "https://uploads.github.com/repos/$Repo/releases/$($release.id)/assets?name=$apkName" `
-    -InFile $Apk @common
+    -InFile $Apk @uploadOpts
 
 Write-Host "[ok] 已上传: $($asset.browser_download_url)" -ForegroundColor Green
 Write-Host "     大小 $($asset.size) bytes" -ForegroundColor Green
