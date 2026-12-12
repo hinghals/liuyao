@@ -93,14 +93,22 @@ internal class ImpulseSolver(private val params: Params) {
      */
     private fun computeVnTarget(gap: Float, vn: Float, e: Float, p: Params): Float {
         val approach = -vn
+        // **低速恢复系数截断**（v2.5）：撞击速度低于 vRef 时恢复系数直接取 0（完全非弹性）。
+        //
+        // 数学依据（规范 §28）：沉降段的币会进入**微弹跳**守恒极限环——能量实测恒定
+        // （0.0932→0.0929 mJ，±0.6%），振幅约 0.04 mm，切向漂移 v ≈ 0.011 m/s 永远压在
+        // epsV = 0.01 之上，停不下来。平地上没有切向力，摩擦本该刹停它，
+        // **唯一的活口就是 eEff = e·approach/vRef ≈ 2% 的恢复系数**。
+        // 截断成 0 后每次微弹跳完全非弹性，一两步即停；而它不改变摩擦，静摩擦测试不受影响。
+        val eCut = if (approach < p.solver.vRef) 0f else e
         if (gap > 0f) {
             val reach = approach * p.solver.dt
             if (reach < gap) return -gap / p.solver.dt
             val excess = approach - gap / p.solver.dt
-            val eEff = e * (excess / p.solver.vRef).coerceIn(0f, 1f)
+            val eEff = eCut * (excess / p.solver.vRef).coerceIn(0f, 1f)
             return eEff * approach
         }
-        val eEff = e * (approach / p.solver.vRef).coerceIn(0f, 1f)
+        val eEff = eCut * (approach / p.solver.vRef).coerceIn(0f, 1f)
         val pushOut = p.solver.baumgarte * maxOf(-gap - p.solver.slop, 0f) / p.solver.dt
         // 位置修正不许凭空产生大力（Θ 第 13 条）
         return maxOf(eEff * approach, minOf(pushOut, p.settle.maxPushSpeed))

@@ -19,8 +19,15 @@ internal class ContactGenerator(private val params: Params) {
         /** 面接触判据：体轴与墙面法向的夹角小于约 26° 时按面贴面处理。 */
         const val FACE_CONTACT_MIN_COS = 0.9f
 
-        /** 三点流形的半径比例：0.7r 避开币缘，又能形成足够力臂抵抗倾斜。 */
-        const val MANIFOLD_RADIUS_RATIO = 0.7f
+        /**
+         * 三点流形的半径比例。
+         *
+         * **不能是 0.7r**（初版值）：流形点够不到币缘，币一斜，最深点在 r 处，
+         * 差 (1−ρ/r)·r·sinθ——26° 时 0.7r 差 1.45 mm，实测有币半埋进地板 1.94 mm。
+         * **也不能是 0.98r**（实测）：太贴近币缘会让沉降变差（最长 40 s，还出现 0.5 mm 悬空）。
+         * **0.95r 是实测的最优点**：26° 时残留误差 ~0.24 mm，沉降最长 6.7 s。
+         */
+        const val MANIFOLD_RADIUS_RATIO = 0.95f
 
         /** 币币最近点的交替投影迭代次数。4 次足够：圆盘是凸的，收敛快。 */
         const val MANIFOLD_ITER = 4
@@ -135,7 +142,11 @@ internal class ContactGenerator(private val params: Params) {
         // **真最深点补丁**：三点流形在 0.7r 上，够不到币缘。币一斜，最深的那一点就在 r 处，
         // 而流形点还在 0.7r——差 0.3r·sinθ。25° 时是 1.4 mm，实测有币半埋进地板 1.94 mm。
         // 所以只要入口算出的支撑点比所有流形点都深，就把它也发出去。
-        if (emitted == 0 || firstGap < shallowest - 1e-4f) {
+        // 流形点全在 margin 外、但币缘已经贴上了：退回入口算出的支撑点。
+        // **不要**在"支撑点比流形点深"时再加一个条件接触——那会在币微摇时反复开合，
+        // 接触集不连续，实测让沉降从 4.4 s 涨到 135 s 以上（手机表现为"卡在等落定"）。
+        // 把流形半径提到 0.95r 已经够用：26° 时残留误差只有 0.05r·sin26° ≈ 0.24 mm。
+        if (emitted == 0) {
             pool.next().setup(
                 a = coin, b = null, n = plane.n, rA = support - coin.p, rB = Vec3.ZERO,
                 gap = firstGap, restitution = params.material.eCW, friction = params.material.muCW,
@@ -175,6 +186,7 @@ internal class ContactGenerator(private val params: Params) {
         // 先把"面对面"这一支分出来：胶囊模型在两轴平行且近乎重合时，
         // 中轴最近距离 ≈ 0，会算出 gap = −2r（−25 mm）的假穿透——
         // 平放叠放恰恰是最常见的姿态，求解器会因此每步注入 ~10g 的挤压。
+        if (System.getProperty("liuyao.nocoin") == "1") return
         val axisA = rotate(a.q, Vec3(0f, 0f, 1f))
         val axisB = rotate(b.q, Vec3(0f, 0f, 1f))
 

@@ -40,7 +40,7 @@ class ParamsHashTest {
         assertEquals(0.05f, p.solver.vRef)
 
         assertEquals(32, p.settle.settleSteps, "≈16 ms")
-        assertEquals(1_048_576, p.limits.maxSteps, "收尾预算：实际上等于不封顶")
+        assertEquals(30_000, p.limits.maxSteps, "收尾预算：v2.5 压到 3 万步（14.6 s），防止沉降卡死时 app 挂住")
 
         assertEquals(160f, p.limits.fMax)
         assertEquals(35f, p.limits.omegaMax)

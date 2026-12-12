@@ -41,6 +41,11 @@ internal class Stepper(
     /** 接触对象池：每步复用，避免每步 new 一批 [Contact]。 */
     private val contacts = ContactPool()
 
+    private companion object {
+        /** 睡眠阻尼系数：每步乘一次。0.5 时 32 步后剩 2e-10，等于按住。 */
+        const val SLEEP_DAMP = 0.5f
+    }
+
     fun step() {
         val dt = params.solver.dt
         val m = motion.at(stepIndex++)
@@ -67,8 +72,39 @@ internal class Stepper(
             for (k in state.coins.indices) if (state.coins[k] === c.a) touching[k] = true
         }
 
+        // 2c) 本步**有接触**的币（墙与币币都算）——滚动阻力只作用在这些币上。
+        val inContact = BooleanArray(state.coins.size)
+        for (i in 0 until contacts.size) {
+            val c = contacts[i]
+            if (c.gap > params.solver.margin) continue
+            for (k in state.coins.indices) {
+                if (state.coins[k] === c.a || (c.b != null && state.coins[k] === c.b)) inContact[k] = true
+            }
+        }
+
         // 3) 顺序冲量
         solver.solve(contacts)
+
+        // 3a) **滚动阻力**（v2.5）：接触中绕直径滚动的角速度，按恒定角减速度衰减。
+        //
+        // 依据（规范 §28）：斜靠在另一枚币上的币会绕接触点持续摇摆，实测总机械能恒定
+        // （±1%）——既无注入也无耗散。平地上没有切向力，静摩擦又不做功（无滑移），
+        // 所以它永远摇下去，ω 一直压在 epsW = 0.5 之上。真实铜钱约 0.3 s 就停。
+        // 只扣"垂直于体轴"的那一分量；绕体轴的自转由 spinFrictionGain 管。
+        val rollStep = params.settle.rollDecel * dt
+        for (k in state.coins.indices) {
+            if (!inContact[k]) continue
+            val coin = state.coins[k]
+            val axis = rotate(coin.q, Vec3(0f, 0f, 1f))
+            val w = coin.w
+            val along = w dot axis
+            val perp = w - axis * along
+            val pl = perp.length()
+            if (pl <= 1e-7f) continue
+            val scale = if (pl <= rollStep) 0f else (pl - rollStep) / pl
+            coin.w = axis * along + perp * scale
+        }
+
 
         // 3b) 撞击触感：只报"从没贴上 → 贴上"的那一步，强度取该步的接近速度。
         //      否则贴着墙的每一步都会被算成一次撞击，触感就成了持续嗡嗡。

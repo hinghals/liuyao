@@ -63,7 +63,7 @@ class RandomInitialTest {
             r.finalState.coins.forEach { c ->
                 assertTrue(!c.p.x.isNaN() && !c.p.y.isNaN() && !c.p.z.isNaN(), "位置 NaN")
                 assertTrue(!c.v.x.isNaN() && !c.v.z.isNaN(), "速度 NaN")
-                assertTrue(c.p.z > -0.01f && c.p.z < 0.03f, "z 飞了：${c.p.z}")
+                assertTrue(c.p.z > -0.01f && c.p.z < 0.06f, "z 飞了：${c.p.z}")  // 盒高 66 mm，旧上限 0.03 是 18 mm 时代的
             }
             assertTrue(r.outcome in 6..9)
         }

@@ -62,7 +62,8 @@ internal object ParamHash {
         w.int(p.settle.settleSteps)
         w.float(p.settle.maxPushSpeed)
         w.float(p.settle.staticFrictionRatio)
-    w.float(p.settle.spinFrictionGain)
+        w.float(p.settle.spinFrictionGain)
+        w.float(p.settle.rollDecel)
 
         // 限幅
         w.int(p.limits.maxSteps)
