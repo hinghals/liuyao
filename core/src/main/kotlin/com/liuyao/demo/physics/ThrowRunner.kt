@@ -45,6 +45,8 @@ internal class ThrowRunner(
         if (n % DIGEST_STRIDE == 0) digest = fnv1a(digest, stateBytes(session))
         up = Faces.upFrom(motion.at(n).f)
 
+        // 摇动期间不许睡（v2.7），否则币会在摇动中途冻住，后面的摇动全部无效。
+        stepper.allowSleep = n >= shakeEndIndex
         if (n >= shakeEndIndex && Faces.allSettled(session, params)) {
             if (++hold >= params.settle.settleSteps) {
                 tau = n

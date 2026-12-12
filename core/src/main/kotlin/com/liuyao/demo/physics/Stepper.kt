@@ -24,6 +24,9 @@ internal class Stepper(
 
     private var stepIndex = 0
 
+    /** 摇动结束后才允许睡眠（v2.7），由 ThrowRunner 在 shakeEndIndex 处打开。 */
+    var allowSleep: Boolean = true
+
     /** 上一步各币是否贴着墙（边沿检测用）。 */
     private var wasTouching = BooleanArray(state.coins.size)
 
@@ -145,31 +148,44 @@ internal class Stepper(
         // 冻结是标准做法，而且不掩盖真实运动：只有连续 settleSteps 步都低于阈值的才冻结，
         // 被真实撞击（接近速度 > wakeSpeed）立刻唤醒。冻结的币在本步里充当静止支撑，
         // 这正是"一枚币压在另一枚上"应有的行为。
-        for (k in state.coins.indices) {
-            val coin = state.coins[k]
-            var wake = false
-            for (i in 0 until contacts.size) {
-                val c = contacts[i]
-                if (c.a !== coin && c.b !== coin) continue
-                if (c.approach > params.settle.wakeSpeed) { wake = true; break }
+        // **摇动期间绝不允许睡**（v2.7）。`ThrowRunner` 在摇动结束的那一步才打开 [allowSleep]。
+        //
+        // 否则币会在摇动中途某个 15.6 ms 的静止窗口里睡着；睡着之后每步 v 都被清零，
+        // 剩下的几秒摇动**完全无效**，结果由"它睡着那一刻的姿态"决定，不是由你摇的。
+        // 实测 6 条真机轨迹里有 4 条的 `tau = shakeEnd + 31`（31 = settleSteps−1），
+        // 就是"币在摇动中睡着、摇动一结束立刻判定停稳"。这已经污染了模型本身。
+        if (!allowSleep) {
+            for (k in state.coins.indices) {
+                state.coins[k].asleep = false
+                state.coins[k].sleepTimer = 0
             }
-            if (wake) {
-                coin.asleep = false
-                coin.sleepTimer = 0
-            }
-            if (coin.asleep) {
-                coin.v = Vec3.ZERO
-                coin.w = Vec3.ZERO
-                continue
-            }
-            if (coin.v.length() < params.settle.epsV && coin.w.length() < params.settle.epsW) {
-                if (++coin.sleepTimer >= params.settle.settleSteps) {
-                    coin.asleep = true
+        } else {
+            for (k in state.coins.indices) {
+                val coin = state.coins[k]
+                var wake = false
+                for (i in 0 until contacts.size) {
+                    val c = contacts[i]
+                    if (c.a !== coin && c.b !== coin) continue
+                    if (c.approach > params.settle.wakeSpeed) { wake = true; break }
+                }
+                if (wake) {
+                    coin.asleep = false
+                    coin.sleepTimer = 0
+                }
+                if (coin.asleep) {
                     coin.v = Vec3.ZERO
                     coin.w = Vec3.ZERO
+                    continue
                 }
-            } else {
-                coin.sleepTimer = 0
+                if (coin.v.length() < params.settle.epsV && coin.w.length() < params.settle.epsW) {
+                    if (++coin.sleepTimer >= params.settle.settleSteps) {
+                        coin.asleep = true
+                        coin.v = Vec3.ZERO
+                        coin.w = Vec3.ZERO
+                    }
+                } else {
+                    coin.sleepTimer = 0
+                }
             }
         }
 
