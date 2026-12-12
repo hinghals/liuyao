@@ -1,0 +1,85 @@
+{
+  "version": 2,
+  "voided": false,
+  "pending": null,
+  "lines": [
+    {
+      "outcome": 7,
+      "trace_id": "8ccd7632a7f705ee",
+      "trace_sha256": "8ccd7632a7f705eeffc494b0442d7c4ca17e9a11aadb4c7edf4d6f7a22f5050b",
+      "seed": -1905870737538689445,
+      "throw_index": 0,
+      "params_hash": "a7573862ca2c0f8a10ac258099e364cbcaf711f11b865ed4ea114c2dea1677ce",
+      "engine_version": "0.2.0",
+      "branches": 0,
+      "tau_steps": 7706,
+      "trace_digest": 4732678243498062578,
+      "created_at_ns": 1797074326356000000
+    },
+    {
+      "outcome": 6,
+      "trace_id": "40b2e41ce401e6f9",
+      "trace_sha256": "40b2e41ce401e6f9e8170380f4dba1cbb52c093f2383d4375744d5e2a4f6a83c",
+      "seed": 6511682402472831081,
+      "throw_index": 1,
+      "params_hash": "a7573862ca2c0f8a10ac258099e364cbcaf711f11b865ed4ea114c2dea1677ce",
+      "engine_version": "0.2.0",
+      "branches": 0,
+      "tau_steps": 7072,
+      "trace_digest": 6865679628976013828,
+      "created_at_ns": 1797074331901000000
+    },
+    {
+      "outcome": 9,
+      "trace_id": "f33abd9f058fee19",
+      "trace_sha256": "f33abd9f058fee195cc5f5ac3f58babf50ba60090c0af74e72bb5a190fb1266f",
+      "seed": -6892534401662401631,
+      "throw_index": 2,
+      "params_hash": "a7573862ca2c0f8a10ac258099e364cbcaf711f11b865ed4ea114c2dea1677ce",
+      "engine_version": "0.2.0",
+      "branches": 0,
+      "tau_steps": 6000,
+      "trace_digest": 1771914597254685243,
+      "created_at_ns": 1797074336611000000
+    },
+    {
+      "outcome": 9,
+      "trace_id": "f6bcb17804149312",
+      "trace_sha256": "f6bcb17804149312663a885ed8f187d6f406c766926423ca0cca7ccaf549f5ab",
+      "seed": 7612572818426420429,
+      "throw_index": 3,
+      "params_hash": "a7573862ca2c0f8a10ac258099e364cbcaf711f11b865ed4ea114c2dea1677ce",
+      "engine_version": "0.2.0",
+      "branches": 0,
+      "tau_steps": 6784,
+      "trace_digest": -7332921853117132946,
+      "created_at_ns": 1797074341521000000
+    },
+    {
+      "outcome": 7,
+      "trace_id": "6c09544bd418f952",
+      "trace_sha256": "6c09544bd418f952fe05e7784dcf70de22e18384e82f12c032f074c81a1788cf",
+      "seed": -395747344922193020,
+      "throw_index": 4,
+      "params_hash": "a7573862ca2c0f8a10ac258099e364cbcaf711f11b865ed4ea114c2dea1677ce",
+      "engine_version": "0.2.0",
+      "branches": 0,
+      "tau_steps": 6727,
+      "trace_digest": -3226327856031663496,
+      "created_at_ns": 1797074345904000000
+    },
+    {
+      "outcome": 8,
+      "trace_id": "b8eeea0dc01b0e7e",
+      "trace_sha256": "b8eeea0dc01b0e7e8cabdcaf381f537a87a3ae2ba3238a6ebf52d694c215fc2b",
+      "seed": -100607325814221020,
+      "throw_index": 5,
+      "params_hash": "a7573862ca2c0f8a10ac258099e364cbcaf711f11b865ed4ea114c2dea1677ce",
+      "engine_version": "0.2.0",
+      "branches": 0,
+      "tau_steps": 6825,
+      "trace_digest": -713123658460285421,
+      "created_at_ns": 1797074350539000000
+    }
+  ]
+}

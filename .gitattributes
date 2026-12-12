@@ -1,2 +1,19 @@
 gradlew text eol=lf
 *.bat text eol=crlf
+
+# ---- 二进制：绝不做行尾转换 ----
+# docs/data 下是 43 卦的真机原始数据（EXP-001 / EXP-002 的证据）。
+# core.autocrlf=true 时，若 git 把 .lytr 误判为文本，会改写字节，
+# 轨迹哈希（trace_sha256）就对不上，整个审计链断掉。
+*.lytr binary
+*.apk binary
+*.jar binary
+*.png binary
+*.webp binary
+*.jks binary
+*.keystore binary
+
+# 存档里的 JSON / CSV 也要保持字节精确，否则 session.json 的 md5 会变
+docs/data/sessions/*.json -text
+docs/data/manifest.csv -text
+docs/experiments/data/** -text
