@@ -52,6 +52,10 @@ class Coin(
     var asleep: Boolean = false
     var sleepTimer: Int = 0
 
+    /** 睡眠判据的姿态锚点：窗口起点的位置与朝向（v2.8）。 */
+    var sleepAnchorP: Vec3 = Vec3(0f, 0f, 0f)
+    var sleepAnchorQ: Quat = Quat(0f, 0f, 0f, 1f)
+
     fun copy(): Coin = Coin(p, q, v, w)
 }
 

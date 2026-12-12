@@ -58,6 +58,8 @@ data class SettleConfig(
     val settleSteps: Int = 32,
     /** 唤醒阈值：接触接近速度超过它就唤醒已睡眠的币（m/s）。取 vRef 量级。 */
     val wakeSpeed: Float = 0.05f,
+    /** 睡眠判据：窗口内允许的姿态变化（rad）。2.9°。 */
+    val sleepMoveAngle: Float = 0.05f,
     val maxPushSpeed: Float = 0.05f,
     val staticFrictionRatio: Float = 1.25f,
     /** 自旋摩擦强度（Θ 新增）：接触面力矩消耗纯自转的角动量。 */
@@ -148,6 +150,13 @@ data class Params(
                 "差 (1−ρ/r)·r·sinθ，实测有币半埋进地板 1.94 mm。**不能用条件触发的第 4 个接触点**" +
                 "（v2.4 试过）：那会在币微摇时反复开合，接触集不连续，沉降从 6.7 s 涨到 135 s 以上。" +
                 "0.98r 也不行（沉降 40 s、出现悬空）。0.95r 实测最坏穿透 1.94 → 1.17 mm、沉降 6.7 s",
+            "20 睡眠机制（v2.6）：币连续 settleSteps 步低于 epsV/epsW 就冻结 v/ω，" +
+                "被接近速度 > wakeSpeed 的撞击唤醒；allSettled 改看逐枚的 asleep 标志。" +
+                "理由见规范 §29：模型只有恢复系数与滑动摩擦两个耗散通道，" +
+                "币在楔形里绕接触点摇摆时两条同时归零，能摇一辈子",
+            "21 摇动期间禁止睡眠（v2.7）：allowSleep 只在 n >= shakeEndIndex 打开。" +
+                "否则币会在摇动中途一个 15.6 ms 的静止窗口里睡着，之后每步 v 被清零，" +
+                "剩下的几秒摇动完全无效——实测 6 条真机轨迹里 4 条的 tau = shakeEnd + 31",
 
         ).joinToString("\n")
     }

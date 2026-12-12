@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
 class ParamHashRegressionTest {
 
     /** 由 `ParamHash.of(Params())` 实测得到（2026-12-10，FORMAT=1）。 */
-    private val golden = "af8196a4d56990ff76aca6e947b072c171c49c41501dd89c1bedc54318267659"
+    private val golden = "d996a38203dcfb6851b82b787dbc920edd4b75a0899dd89784876671b24a04a5"
 
     @Test
     fun `44 默认参数的规范化哈希与黄金值一致`() {
@@ -24,7 +24,7 @@ class ParamHashRegressionTest {
     @Test
     fun `44b 规范化字节长度与字段数吻合`() {
         val bytes = ParamHash.canonicalBytes(Params())
-        val floats = 29 // geometry 10（含方孔）+ material 4 + solver 6 + settle 7（含 wakeSpeed）+ limits 2
+        val floats = 30 // geometry 10（含方孔）+ material 4 + solver 6 + settle 8（含 wakeSpeed/sleepMoveAngle）+ limits 2
         val ints = 4 // iterations / settleSteps / maxSteps / simpleSideSign
         val bools = 1 // edgeVoidsSession
         val expected = 4 + floats * 4 + ints * 4 + bools + 4 +

@@ -56,6 +56,12 @@ internal class Stepper(
      * 平移不会改变朝向，所以在结算时单独修一遍位置是安全的，而且比让它在解算里
      * 慢慢被推出来更干净。只平移，不改速度、不改四元数。
      */
+    /** 两个单位四元数之间的夹角（rad）。 */
+    private fun angleBetween(a: Quat, b: Quat): Float {
+        val d = kotlin.math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w).coerceIn(0f, 1f)
+        return 2f * kotlin.math.acos(d)
+    }
+
     fun finalizePositions() {
         repeat(12) {
             generator.generate(state, contacts)
@@ -171,20 +177,37 @@ internal class Stepper(
                 if (wake) {
                     coin.asleep = false
                     coin.sleepTimer = 0
+                    coin.sleepAnchorP = coin.p
+                    coin.sleepAnchorQ = coin.q
                 }
                 if (coin.asleep) {
                     coin.v = Vec3.ZERO
                     coin.w = Vec3.ZERO
                     continue
                 }
-                if (coin.v.length() < params.settle.epsV && coin.w.length() < params.settle.epsW) {
-                    if (++coin.sleepTimer >= params.settle.settleSteps) {
-                        coin.asleep = true
-                        coin.v = Vec3.ZERO
-                        coin.w = Vec3.ZERO
-                    }
-                } else {
+                // **判据：姿态在窗口内有没有实质变化**（v2.8），不是"瞬时速度小不小"。
+                //
+                // 为什么改：一枚 `z=1.2、ω=1.2` 的币明明是振荡，却因为它们之间的瞬时速度
+                // 周期性越过阈值，`sleepTimer` 反复清零，永远睡不下去——实测同一条真机轨迹
+                // 20 个种子里有 4 个跑满 10 万步（48.8 s）仍不停。
+                // 而物理上 ±1° 的摇晃早该被材料阻尼吃掉，模型里没有这一项。
+                //
+                // 现在问的是：**这 32 步里，它的位置和朝向变了吗？**
+                // 摇晃 ±1° 的币 ⟹ 窗口内姿态变化 ≤1° < 2.9° ⟹ 睡（读面不受影响）
+                // 真正在倒的币 ⟹ 姿态变化几十度 ⟹ 不睡
+                // **线性用瞬时速度，角量用窗口**（v2.8 最终版）。
+                //  - 摇晃本质是**转动**：只看向姿态窗口，±1° 的振荡睡得下去；
+                //  - 滑动本质是**平移**：用瞬时 |v|，被推着走的币（|v| > epsV）不会被打断。
+                // 只用位置窗口会把「以 20 mm/s 被推着走」的币也冻住（实测位移 0.38 mm 就停了）。
+                val turned = angleBetween(coin.sleepAnchorQ, coin.q) > params.settle.sleepMoveAngle
+                if (turned || coin.v.length() >= params.settle.epsV) {
                     coin.sleepTimer = 0
+                    coin.sleepAnchorP = coin.p
+                    coin.sleepAnchorQ = coin.q
+                } else if (++coin.sleepTimer >= params.settle.settleSteps) {
+                    coin.asleep = true
+                    coin.v = Vec3.ZERO
+                    coin.w = Vec3.ZERO
                 }
             }
         }

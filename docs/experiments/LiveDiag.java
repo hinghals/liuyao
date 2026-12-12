@@ -29,19 +29,19 @@ public final class LiveDiag {
     public static void main(String[] args) throws Exception {
         p = defaultParams();
         String[] ids = {
-                "0ffe22ba5fb9ee0c", "f8b4a97e21b147fa", "3bb9a963ffe5888d",
-                "60d4a7da69eedadd", "04e839c005600dd2", "8413c7e6cf7016fc",
+                "e170e9d50a0e71b4", "80f32e2eceaf5ed1", "5330d18117d5a5f4",
+                "c93d499c3174710e", "0376dc0c59faa080", "def12bc64c475a7b",
         };
         long[] seeds = {
-                8641531262875048011L, -5138313388546533515L, 2098432183228968693L,
-                821293420264716276L, -6064904259512832242L, 2926423714421870437L,
+                3795904261453846096L, -2580705265171638910L, -3818328019697821876L,
+                6820933896083175619L, -3748280972396480100L, 7360568125083575511L,
         };
 
         System.out.println();
         System.out.println(" 轨迹              摇动末   tau    摇动占比  摇完之后到停");
         System.out.println("-----------------------------------------------------------------");
         for (int i = 0; i < ids.length; i++) {
-            Path f = Path.of("build", "live", ids[i] + ".lytr");
+            Path f = Path.of("build", "live2", ids[i] + ".lytr");
             if (!Files.exists(f)) continue;
             Trace tr = TraceCodec.INSTANCE.decode(Files.readAllBytes(f));
             int shakeEnd = (int) (tr.getShakeEndUs() / 1e6f / p.getSolver().getDt());
@@ -54,11 +54,11 @@ public final class LiveDiag {
         }
 
         System.out.println();
-        System.out.println("=== 最慢那一爻（60d4a7da，tau=70088）摇完之后的运动 ===");
-        Path f = Path.of("build", "live", "60d4a7da69eedadd.lytr");
+        System.out.println("=== 最慢那一爻（60d4a7da，tau=18902）摇完之后的运动 ===");
+        Path f = Path.of("build", "live2", "80f32e2eceaf5ed1.lytr");
         Trace tr = TraceCodec.INSTANCE.decode(Files.readAllBytes(f));
         int shakeEnd = (int) (tr.getShakeEndUs() / 1e6f / p.getSolver().getDt());
-        SessionState st = RandomInitial.INSTANCE.sample(821293420264716276L, p);
+        SessionState st = RandomInitial.INSTANCE.sample(-2580705265171638910L, p);
         Stepper stepper = new Stepper(p, new CapturedMotion(tr, p), st);
 
         System.out.printf("shakeEnd = %d 步（%.1f s）%n%n", shakeEnd, shakeEnd / 2048.0);
