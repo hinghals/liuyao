@@ -70,6 +70,10 @@ internal class ContactGenerator(private val params: Params) {
         return Plane(n, d, t1, t2)
     }
 
+    /** 诊断用：累计生成过的**币币**接触数（不影响物理，只用来量碰撞频率）。 */
+    var coinContacts: Long = 0
+        private set
+
     /** 把这一帧的接触写进 [pool]（先 clear）。 */
     fun generate(state: SessionState, pool: ContactPool) {
         pool.clear()
@@ -199,6 +203,7 @@ internal class ContactGenerator(private val params: Params) {
                 val faceB = b.p - axisA * (sign * 0.5f * params.geometry.h)
                 val point = (faceA + faceB) * 0.5f
                 val (t1, t2) = tangentBasis(n)
+                coinContacts++
                 pool.next().setup(
                     a = a, b = b, n = n, rA = point - a.p, rB = point - b.p,
                     gap = gap,
@@ -249,6 +254,7 @@ internal class ContactGenerator(private val params: Params) {
         }
         val point = Vec3((bx + cx) * 0.5f, (by + cy) * 0.5f, (bz + cz) * 0.5f)
         val (t1, t2) = tangentBasis(n)
+        coinContacts++
         pool.next().setup(
             a = a, b = b, n = n, rA = point - a.p, rB = point - b.p,
             gap = bestGap,

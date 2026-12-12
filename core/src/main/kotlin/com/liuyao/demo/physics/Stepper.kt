@@ -32,6 +32,9 @@ internal class Stepper(
         private set
 
     private val generator = ContactGenerator(params)
+
+    /** 诊断用：累计生成的币币接触数（量碰撞频率用，不影响物理）。 */
+    val coinContacts: Long get() = generator.coinContacts
     private val solver = ImpulseSolver(params)
     private val integrator = Integrator(params)
 
