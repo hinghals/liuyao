@@ -37,6 +37,7 @@ internal object ParamHash {
         w.float(p.geometry.lx)
         w.float(p.geometry.ly)
         w.float(p.geometry.lz)
+        w.bool(p.geometry.shell)
         w.float(p.geometry.boxOrigin.x)
         w.float(p.geometry.boxOrigin.y)
         w.float(p.geometry.boxOrigin.z)

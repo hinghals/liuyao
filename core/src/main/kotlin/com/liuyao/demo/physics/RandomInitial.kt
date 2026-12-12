@@ -55,6 +55,24 @@ internal object RandomInitial {
             val hi = p.geometry.lz - halfZ
             if (lo > hi) return@repeat // 这个朝向在这个盒子里放不下，重抽
 
+            if (p.geometry.shell) {
+                // 龟壳：先用**保守**水平半宽 r（真实值随朝向变小），再在半径内取圆盘点。
+                val z = lerp(rng, lo, hi)
+                val t = (1f - z / p.geometry.lz).coerceAtLeast(0f)
+                val rz = 0.5f * p.geometry.lx * sqrt(t) - p.geometry.r
+                if (rz <= 1e-4f) return@repeat // 这个高度装不下，重抽
+                val ang = rng.nextFloat() * (2f * PI).toFloat()
+                val rad = rz * sqrt(rng.nextFloat())
+                return Coin(
+                    p = Vec3(
+                        0.5f * p.geometry.lx + rad * cos(ang),
+                        0.5f * p.geometry.ly + rad * sin(ang),
+                        z,
+                    ),
+                    q = q,
+                )
+            }
+
             val x = lerp(rng, p.geometry.r, p.geometry.lx - p.geometry.r)
             val y = lerp(rng, p.geometry.r, p.geometry.ly - p.geometry.r)
             val z = lerp(rng, lo, hi)

@@ -1,5 +1,6 @@
 package com.liuyao.demo.physics
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -13,11 +14,23 @@ import kotlin.math.sqrt
  *
  * 性能：接触写进 [ContactPool]，不 new；墙面的法向与切向基**常量预计算**，每步不再算。
  */
+/** 面接触阈值：币轴与墙法向夹角余弦超过它就算"脸贴上"，走三点流形。≈26°。 */
+internal const val FACE_CONTACT_MIN_COS = 0.9f
+
+/**
+ * 三点流形的半径比例。**不能是 0.7r**：流形点够不到币缘，币一斜最深点就在 r 处，
+ * 差 (1−ρ/r)·r·sinθ。**也不能是 0.98r**（实测沉降变差、出现悬空）。0.95r 是实测最优点。
+ */
+internal const val MANIFOLD_RADIUS_RATIO = 0.95f
+
+/** 三点流形的三个方位角：互隔 120°，与 MANIFOLD_ANGLES_RAD 一致。 */
+internal val MANIFOLD_ANGLES_RAD =
+    doubleArrayOf(90.0, 210.0, 330.0).map { Math.toRadians(it).toFloat() }
+
 internal class ContactGenerator(private val params: Params) {
 
     private companion object {
         /** 面接触判据：体轴与墙面法向的夹角小于约 26° 时按面贴面处理。 */
-        const val FACE_CONTACT_MIN_COS = 0.9f
 
         /**
          * 三点流形的半径比例。
@@ -27,7 +40,6 @@ internal class ContactGenerator(private val params: Params) {
          * **也不能是 0.98r**（实测）：太贴近币缘会让沉降变差（最长 40 s，还出现 0.5 mm 悬空）。
          * **0.95r 是实测的最优点**：26° 时残留误差 ~0.24 mm，沉降最长 6.7 s。
          */
-        const val MANIFOLD_RADIUS_RATIO = 0.95f
 
         /** 币币最近点的交替投影迭代次数。4 次足够：圆盘是凸的，收敛快。 */
         const val MANIFOLD_ITER = 4
@@ -54,7 +66,6 @@ internal class ContactGenerator(private val params: Params) {
          * 而在**顺序冲量的处理次序**（K=8 次迭代，换序即换解）。
          * 既然换角度不改结果还改黄金值，就保持原样，把原因记在这里。见 §24。
          */
-        val MANIFOLD_ANGLES_RAD = doubleArrayOf(90.0, 210.0, 330.0).map { Math.toRadians(it).toFloat() }
     }
 
     /**
@@ -63,29 +74,39 @@ internal class ContactGenerator(private val params: Params) {
      */
     private class Plane(val n: Vec3, val d: Float, val t1: Vec3, val t2: Vec3)
 
-    private val planes: List<Plane> = listOf(
-        plane(Vec3(0f, 0f, 1f), 0f),
-        plane(Vec3(0f, 0f, -1f), -params.geometry.lz),
-        plane(Vec3(1f, 0f, 0f), 0f),
-        plane(Vec3(-1f, 0f, 0f), -params.geometry.lx),
-        plane(Vec3(0f, 1f, 0f), 0f),
-        plane(Vec3(0f, -1f, 0f), -params.geometry.ly),
-    )
+    /** 诊断用：累计生成过的**币币**接触数（不影响物理）。 */
+    var coinContacts: Long = 0
+        private set
+
+    private val dome = DomeSurface(params)
+
+    private val planes: List<Plane> = if (params.geometry.shell) {
+        // 龟壳：只有平底。穹顶由 domeContacts 处理。
+        listOf(plane(Vec3(0f, 0f, 1f), 0f))
+    } else {
+        listOf(
+            plane(Vec3(0f, 0f, 1f), 0f),
+            plane(Vec3(0f, 0f, -1f), -params.geometry.lz),
+            plane(Vec3(1f, 0f, 0f), 0f),
+            plane(Vec3(-1f, 0f, 0f), -params.geometry.lx),
+            plane(Vec3(0f, 1f, 0f), 0f),
+            plane(Vec3(0f, -1f, 0f), -params.geometry.ly),
+        )
+    }
 
     private fun plane(n: Vec3, d: Float): Plane {
         val (t1, t2) = tangentBasis(n)
         return Plane(n, d, t1, t2)
     }
 
-    /** 诊断用：累计生成过的**币币**接触数（不影响物理，只用来量碰撞频率）。 */
-    var coinContacts: Long = 0
-        private set
-
     /** 把这一帧的接触写进 [pool]（先 clear）。 */
     fun generate(state: SessionState, pool: ContactPool) {
         pool.clear()
         for (plane in planes) {
             for (coin in state.coins) wallContacts(plane, coin, pool)
+        }
+        if (params.geometry.shell) {
+            for (coin in state.coins) dome.contacts(coin, pool)
         }
         for (i in state.coins.indices) {
             for (j in i + 1 until state.coins.size) {
@@ -94,14 +115,6 @@ internal class ContactGenerator(private val params: Params) {
         }
     }
 
-    // ---------------------------------------------------------------- 墙
-
-    /**
-     * 一面墙与一枚币的接触。
-     *
-     * **面接触用三点流形**（Θ 第 14 条）：平躺的铜钱底面是一整片，只给一个面心点的话，
-     * 侧向力与摩擦构成力偶、没有反力矩，币会被"撬"着走。
-     */
     private fun wallContacts(plane: Plane, coin: Coin, pool: ContactPool) {
         val support = support(coin, -plane.n)
         val firstGap = (plane.n dot support) - plane.d

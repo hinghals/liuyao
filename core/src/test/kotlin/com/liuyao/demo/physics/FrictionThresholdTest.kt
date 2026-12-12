@@ -90,8 +90,10 @@ class FrictionThresholdTest {
     @Test
     fun `39f 侧墙线接触的支撑点在轴线中点`() {
         val coin = Coin(p = Vec3(p.geometry.lx - p.geometry.r + 5e-4f, 0.5f * p.geometry.ly, 0.5f * p.geometry.h))
+        // 这条测的是**长方体的侧墙**（龟壳没有侧墙），所以显式用盒子。
+        val box = p.copy(geometry = p.geometry.copy(shell = false))
         val pool = ContactPool()
-        ContactGenerator(p).generate(SessionState(listOf(coin)), pool)
+        ContactGenerator(box).generate(SessionState(listOf(coin)), pool)
 
         val wall = (0 until pool.size).map { pool[it] }.firstOrNull { it.b == null && it.n.x < -0.5f }
         assertTrue(wall != null, "贴侧墙却没有墙接触")
