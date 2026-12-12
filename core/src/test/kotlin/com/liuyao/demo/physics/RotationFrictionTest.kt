@@ -38,7 +38,7 @@ class RotationFrictionTest {
         val inertia = Inertia(p)
         val state = SessionState(listOf(Coin(p = Vec3(0.025f, 0.025f, 0.009f), w = Vec3(5f, 3f, 20f))))
         // 零重力、无接触：只跑 Euler 方程
-        val stepper = Stepper(p.copy(conventions = p.conventions.copy(certMode = true)), Vec3.ZERO, state)
+        val stepper = Stepper(p, Vec3.ZERO, state)
         val coin = state.coins[0]
 
         val l0 = inertia.angularMomentum(coin.w).length()

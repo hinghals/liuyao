@@ -25,7 +25,6 @@ data class GeometryConfig(
     val lz: Float = 0.066f,
     /** 旋转中心 = 盒中心（Θ 第 8 条改写）。 */
     val boxOrigin: Vec3 = Vec3(0.033f, 0.033f, 0.033f),
-    val wallThickness: Float = 0.003f,
 )
 
 /** 材料：铜钱-壁、铜钱-铜钱。 */
@@ -56,7 +55,6 @@ data class SolverConfig(
 data class SettleConfig(
     val epsV: Float = 0.01f,
     val epsW: Float = 0.5f,
-    val cosTheta: Float = 0.9962f,
     val settleSteps: Int = 32,
     val maxPushSpeed: Float = 0.05f,
     val staticFrictionRatio: Float = 1.25f,
@@ -81,7 +79,6 @@ data class LimitsConfig(
 
 /** 模式与约定。换约定必须让 `paramsHash` 变。 */
 data class ConventionsConfig(
-    val certMode: Boolean = true,
     val simpleSideSign: Int = 1,
     val edgeVoidsSession: Boolean = true,
 )

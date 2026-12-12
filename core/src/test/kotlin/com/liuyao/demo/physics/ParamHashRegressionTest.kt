@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
 class ParamHashRegressionTest {
 
     /** 由 `ParamHash.of(Params())` 实测得到（2026-12-10，FORMAT=1）。 */
-    private val golden = "23d4207ad261f1587e763c9ad0f7988af3a258a41710d8f2321983b69a4dde68"
+    private val golden = "7a6e524f078a65862403b65afce91897f8b4a3b1aaad8fde8432851a06ab53d0"
 
     @Test
     fun `44 默认参数的规范化哈希与黄金值一致`() {
@@ -24,9 +24,9 @@ class ParamHashRegressionTest {
     @Test
     fun `44b 规范化字节长度与字段数吻合`() {
         val bytes = ParamHash.canonicalBytes(Params())
-        val floats = 29 // geometry 11（含方孔）+ material 4 + solver 6 + settle 6 + limits 2
+        val floats = 27 // geometry 10（含方孔）+ material 4 + solver 6 + settle 5 + limits 2
         val ints = 4 // iterations / settleSteps / maxSteps / simpleSideSign
-        val bools = 2 // certMode / edgeVoidsSession
+        val bools = 1 // edgeVoidsSession
         val expected = 4 + floats * 4 + ints * 4 + bools + 4 +
             Params.DEVIATIONS.toByteArray(Charsets.UTF_8).size
         assertEquals(expected, bytes.size, "布局变了：要么升 FORMAT，要么查是否漏写/多写字段")

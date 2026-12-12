@@ -40,7 +40,6 @@ internal object ParamHash {
         w.float(p.geometry.boxOrigin.x)
         w.float(p.geometry.boxOrigin.y)
         w.float(p.geometry.boxOrigin.z)
-        w.float(p.geometry.wallThickness)
 
         // 材料
         w.float(p.material.muCW)
@@ -60,7 +59,6 @@ internal object ParamHash {
         // 停稳
         w.float(p.settle.epsV)
         w.float(p.settle.epsW)
-        w.float(p.settle.cosTheta)
         w.int(p.settle.settleSteps)
         w.float(p.settle.maxPushSpeed)
         w.float(p.settle.staticFrictionRatio)
@@ -72,7 +70,6 @@ internal object ParamHash {
         w.float(p.limits.omegaMax)
 
         // 模式与约定
-        w.bool(p.conventions.certMode)
         w.int(p.conventions.simpleSideSign)
         w.bool(p.conventions.edgeVoidsSession)
 

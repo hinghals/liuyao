@@ -26,7 +26,6 @@ class ParamsHashTest {
         assertEquals(0.066f, p.geometry.ly, "盒子 66 mm")
         assertEquals(0.066f, p.geometry.lz)
         assertEquals(Vec3(0.033f, 0.033f, 0.033f), p.geometry.boxOrigin, "旋转中心 = 盒中心")
-        assertEquals(0.003f, p.geometry.wallThickness)
 
         assertEquals(0.35f, p.material.muCW)
         assertEquals(0.45f, p.material.eCW)
@@ -42,13 +41,11 @@ class ParamsHashTest {
 
         assertEquals(32, p.settle.settleSteps, "≈16 ms")
         assertEquals(1_048_576, p.limits.maxSteps, "收尾预算：实际上等于不封顶")
-        assertEquals(0.9962f, p.settle.cosTheta, "cos 5°")
 
         assertEquals(160f, p.limits.fMax)
         assertEquals(35f, p.limits.omegaMax)
 
         assertTrue(p.solver.cfmEps > 0f, "H1：ε 必须 > 0")
-        assertTrue(p.conventions.certMode, "默认走 cert 核")
         assertEquals(1, p.conventions.simpleSideSign)
     }
 
@@ -75,7 +72,6 @@ class ParamsHashTest {
             "ly" to p.copy(geometry = p.geometry.copy(ly = p.geometry.ly + 1e-6f)),
             "lz" to p.copy(geometry = p.geometry.copy(lz = p.geometry.lz + 1e-6f)),
             "boxOrigin" to p.copy(geometry = p.geometry.copy(boxOrigin = p.geometry.boxOrigin + Vec3(1e-6f, 0f, 0f))),
-            "wallThickness" to p.copy(geometry = p.geometry.copy(wallThickness = p.geometry.wallThickness + 1e-6f)),
             "muCW" to p.copy(material = p.material.copy(muCW = p.material.muCW + 1e-6f)),
             "eCW" to p.copy(material = p.material.copy(eCW = p.material.eCW + 1e-6f)),
             "muCC" to p.copy(material = p.material.copy(muCC = p.material.muCC + 1e-6f)),
@@ -89,12 +85,10 @@ class ParamsHashTest {
             "vRef" to p.copy(solver = p.solver.copy(vRef = p.solver.vRef * 2f)),
             "epsV" to p.copy(settle = p.settle.copy(epsV = p.settle.epsV * 2f)),
             "epsW" to p.copy(settle = p.settle.copy(epsW = p.settle.epsW * 2f)),
-            "cosTheta" to p.copy(settle = p.settle.copy(cosTheta = p.settle.cosTheta - 1e-4f)),
             "settleSteps" to p.copy(settle = p.settle.copy(settleSteps = p.settle.settleSteps + 1)),
             "maxSteps" to p.copy(limits = p.limits.copy(maxSteps = p.limits.maxSteps + 1)),
             "fMax" to p.copy(limits = p.limits.copy(fMax = p.limits.fMax + 1f)),
             "omegaMax" to p.copy(limits = p.limits.copy(omegaMax = p.limits.omegaMax + 1f)),
-            "certMode" to p.copy(conventions = p.conventions.copy(certMode = false)),
             "edgeVoidsSession" to p.copy(conventions = p.conventions.copy(edgeVoidsSession = false)),
             "maxPushSpeed" to p.copy(settle = p.settle.copy(maxPushSpeed = p.settle.maxPushSpeed * 2f)),
             "staticFrictionRatio" to p.copy(settle = p.settle.copy(staticFrictionRatio = 1.5f)),
@@ -103,7 +97,7 @@ class ParamsHashTest {
             "deviations" to p.copy(deviations = p.deviations + "\n9 测试用的假差异"),
         )
 
-        assertEquals(34, variants.size, "Params 有 32 个字段，漏一个就说明有参数没进 Θ")
+        assertEquals(31, variants.size, "Params 有 29 个字段（v2.2 删了 wallThickness / cosTheta / certMode），漏一个就说明有参数没进 Θ")
         variants.forEach { (name, variant) ->
             assertNotEquals(base, ParamHash.of(variant), "改了 $name，paramsHash 却没变")
         }
