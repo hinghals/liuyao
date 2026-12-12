@@ -71,6 +71,8 @@ internal class ThrowRunner(
     }
 
     fun result(inputSha256: String, seed: Long): ThrowResult {
+        // 结算前清一次残余穿透：无论正常停稳还是撞上限，读面之前都做。只改位置不改朝向。
+        stepper.finalizePositions()
         var t = tau
         var branches = if (motion.saturated) Branch.SATURATION else Branch.NONE
         if (t < 0) {

@@ -56,6 +56,8 @@ data class SettleConfig(
     val epsV: Float = 0.02f,
     val epsW: Float = 2.5f,
     val settleSteps: Int = 32,
+    /** 唤醒阈值：接触接近速度超过它就唤醒已睡眠的币（m/s）。取 vRef 量级。 */
+    val wakeSpeed: Float = 0.05f,
     val maxPushSpeed: Float = 0.05f,
     val staticFrictionRatio: Float = 1.25f,
     /** 自旋摩擦强度（Θ 新增）：接触面力矩消耗纯自转的角动量。 */

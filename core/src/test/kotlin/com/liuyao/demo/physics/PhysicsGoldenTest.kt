@@ -22,6 +22,6 @@ class PhysicsGoldenTest {
         assertEquals(9, r.outcome)
         assertEquals(listOf(1, 1, 1), r.faces)
         assertEquals(6175, r.tauSteps)
-        assertEquals(-7175002986618370262, r.traceDigest)
+        assertEquals(-1481658087234333097, r.traceDigest)
     }
 }

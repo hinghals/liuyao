@@ -28,9 +28,14 @@ object Faces {
     fun settled(coin: Coin, p: Params): Boolean =
         coin.v.length() < p.settle.epsV && coin.w.length() < p.settle.epsW
 
-    /** [Coin] 全部停稳。 */
+    /**
+     * [Coin] 全部停稳。**v2.6 起以睡眠标志为准**（规范 §29）。
+     *
+     * 旧写法要求三枚币**同时**连续 32 步低于阈值；只要有一枚在某一刻尖峰，计数器就清零，
+     * 于是永远凑不齐。改成逐枚独立睡眠后，已静止的币被冻结，不会再被自己的数值抖动推起来。
+     */
     fun allSettled(state: SessionState, p: Params): Boolean =
-        state.coins.all { settled(it, p) }
+        state.coins.all { it.asleep }
 
     /**
      * 读面（§6.2）：`d = (R·ẑ)·up`，`s = simpleSideSign · d`。

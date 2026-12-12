@@ -60,6 +60,7 @@ internal object ParamHash {
         w.float(p.settle.epsV)
         w.float(p.settle.epsW)
         w.int(p.settle.settleSteps)
+        w.float(p.settle.wakeSpeed)
         w.float(p.settle.maxPushSpeed)
         w.float(p.settle.staticFrictionRatio)
         w.float(p.settle.spinFrictionGain)

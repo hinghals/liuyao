@@ -46,6 +46,35 @@ internal class Stepper(
         const val SLEEP_DAMP = 0.5f
     }
 
+    /**
+     * 结算前把残余穿透**用平移**挪掉（v2.6，规范 §29）。
+     *
+     * 睡眠会把币冻住，包括它还陷在墙里 1.9 mm 的时候——实测过。但读面只关心朝向，
+     * 平移不会改变朝向，所以在结算时单独修一遍位置是安全的，而且比让它在解算里
+     * 慢慢被推出来更干净。只平移，不改速度、不改四元数。
+     */
+    fun finalizePositions() {
+        repeat(12) {
+            generator.generate(state, contacts)
+            var moved = false
+            for (i in 0 until contacts.size) {
+                val c = contacts[i]
+                val depth = -c.gap - params.solver.slop
+                if (depth <= 0f) continue
+                val step = (depth * 0.5f).coerceAtMost(2e-4f)
+                val d = c.n * step
+                if (c.b == null) {
+                    c.a.p += d
+                } else {
+                    c.a.p += d * 0.5f
+                    c.b!!.p -= d * 0.5f
+                }
+                moved = true
+            }
+            if (!moved) return
+        }
+    }
+
     fun step() {
         val dt = params.solver.dt
         val m = motion.at(stepIndex++)
@@ -106,6 +135,43 @@ internal class Stepper(
             coin.w = axis * along + perp * scale
         }
 
+
+        // 3a) **睡眠**（v2.6，规范 §29）。逐枚币独立判定，不是"三枚同时"。
+        //
+        // 根本原因：模型只有恢复系数与滑动摩擦两个耗散通道。币在楔形里绕接触点摇摆时
+        // v_rel ≈ 0（摩擦不做功）且无反复撞击（恢复系数不起作用）——**两条通道同时归零**，
+        // 于是它永远摇下去，ω 一直压在 epsW 之上。这不是参数问题，是缺物理。
+        //
+        // 冻结是标准做法，而且不掩盖真实运动：只有连续 settleSteps 步都低于阈值的才冻结，
+        // 被真实撞击（接近速度 > wakeSpeed）立刻唤醒。冻结的币在本步里充当静止支撑，
+        // 这正是"一枚币压在另一枚上"应有的行为。
+        for (k in state.coins.indices) {
+            val coin = state.coins[k]
+            var wake = false
+            for (i in 0 until contacts.size) {
+                val c = contacts[i]
+                if (c.a !== coin && c.b !== coin) continue
+                if (c.approach > params.settle.wakeSpeed) { wake = true; break }
+            }
+            if (wake) {
+                coin.asleep = false
+                coin.sleepTimer = 0
+            }
+            if (coin.asleep) {
+                coin.v = Vec3.ZERO
+                coin.w = Vec3.ZERO
+                continue
+            }
+            if (coin.v.length() < params.settle.epsV && coin.w.length() < params.settle.epsW) {
+                if (++coin.sleepTimer >= params.settle.settleSteps) {
+                    coin.asleep = true
+                    coin.v = Vec3.ZERO
+                    coin.w = Vec3.ZERO
+                }
+            } else {
+                coin.sleepTimer = 0
+            }
+        }
 
         // 3b) 撞击触感：只报"从没贴上 → 贴上"的那一步，强度取该步的接近速度。
         //      否则贴着墙的每一步都会被算成一次撞击，触感就成了持续嗡嗡。
