@@ -114,6 +114,7 @@ internal class ContactGenerator(private val params: Params) {
         val e2 = rotate(coin.q, Vec3(0f, 1f, 0f)) * (MANIFOLD_RADIUS_RATIO * params.geometry.r)
 
         var emitted = 0
+        var shallowest = Float.MAX_VALUE
         for (angle in MANIFOLD_ANGLES_RAD) {
             val point = faceCenter + e1 * cos(angle) + e2 * sin(angle)
             val gap = (plane.n dot point) - plane.d
@@ -123,12 +124,14 @@ internal class ContactGenerator(private val params: Params) {
                 gap = gap, restitution = params.material.eCW, friction = params.material.muCW,
                 t1 = plane.t1, t2 = plane.t2,
             )
+            if (gap < shallowest) shallowest = gap
             emitted++
         }
 
-        // 面点全在 margin 外、但币缘已经贴上了：必须退回入口算出的币缘支撑点。
-        // 否则倾斜 7°–26° 的币会"一枚接触都不产生"——币缘可以陷进墙里 2.5 mm 才被接住。
-        if (emitted == 0) {
+        // **真最深点补丁**：三点流形在 0.7r 上，够不到币缘。币一斜，最深的那一点就在 r 处，
+        // 而流形点还在 0.7r——差 0.3r·sinθ。25° 时是 1.4 mm，实测有币半埋进地板 1.94 mm。
+        // 所以只要入口算出的支撑点比所有流形点都深，就把它也发出去。
+        if (emitted == 0 || firstGap < shallowest - 1e-4f) {
             pool.next().setup(
                 a = coin, b = null, n = plane.n, rA = support - coin.p, rB = Vec3.ZERO,
                 gap = firstGap, restitution = params.material.eCW, friction = params.material.muCW,
