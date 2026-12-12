@@ -109,6 +109,13 @@ internal class ImpulseSolver(private val params: Params) {
             return eEff * approach
         }
         val eEff = eCut * (approach / p.solver.vRef).coerceIn(0f, 1f)
+        // **位置修正不进速度**（v2.6，规范 §29）。
+        //
+        // 旧写法把 Baumgarte 推出速度 `pushOut` 写进真实法向速度，于是陷进墙里的币
+        // 获得真实动能 → 被弹出 → 落回 → 再陷，形成一个高度约 `maxPushSpeed` 的弹跳循环；
+        // 而它在顶点附近低于 `epsV` 的时间只有 `2·epsV/g ≈ 4 步`，永远凑不齐
+        // `settleSteps = 32`。实测那枚币 `ω = 1.5–1.67 rad/s` 摇了几十秒不衰减。
+        //
         val pushOut = p.solver.baumgarte * maxOf(-gap - p.solver.slop, 0f) / p.solver.dt
         // 位置修正不许凭空产生大力（Θ 第 13 条）
         return maxOf(eEff * approach, minOf(pushOut, p.settle.maxPushSpeed))

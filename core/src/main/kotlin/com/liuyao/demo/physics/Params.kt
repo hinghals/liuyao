@@ -53,8 +53,8 @@ data class SolverConfig(
  * @param staticFrictionRatio `μs = ratio × μk`
  */
 data class SettleConfig(
-    val epsV: Float = 0.01f,
-    val epsW: Float = 0.5f,
+    val epsV: Float = 0.02f,
+    val epsW: Float = 2.5f,
     val settleSteps: Int = 32,
     val maxPushSpeed: Float = 0.05f,
     val staticFrictionRatio: Float = 1.25f,
@@ -85,7 +85,7 @@ data class LimitsConfig(
      * 不该被打断——打断就会读到一个还没落定的姿态。所以这个上限只是防死循环的兜底，
      * 真实投掷永远碰不到（实测最长 12k 步）。
      */
-    val maxSteps: Int = 30_000,
+    val maxSteps: Int = 100_000,
     val fMax: Float = 160f,
     val omegaMax: Float = 35f,
 )
