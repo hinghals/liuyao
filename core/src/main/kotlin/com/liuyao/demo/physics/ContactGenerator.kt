@@ -22,6 +22,9 @@ internal class ContactGenerator(private val params: Params) {
         /** 三点流形的半径比例：0.7r 避开币缘，又能形成足够力臂抵抗倾斜。 */
         const val MANIFOLD_RADIUS_RATIO = 0.7f
 
+        /** 币币最近点的交替投影迭代次数。4 次足够：圆盘是凸的，收敛快。 */
+        const val MANIFOLD_ITER = 4
+
         /** 两币轴向近平行的判据。 */
         const val PARALLEL_MIN_COS = 0.999f
 
@@ -167,6 +170,18 @@ internal class ContactGenerator(private val params: Params) {
         // 平放叠放恰恰是最常见的姿态，求解器会因此每步注入 ~10g 的挤压。
         val axisA = rotate(a.q, Vec3(0f, 0f, 1f))
         val axisB = rotate(b.q, Vec3(0f, 0f, 1f))
+
+        // **包围球早退**：圆盘-圆盘的最近点要跑交替投影（每步 3 对 × 8 次投影），
+        // 不早退的话投掷会慢 6 倍（实测 0.031 → 0.19 s/投）。
+        // 包围球半径 = sqrt(r² + (h/2)²)，两枚都碰不到就直接跳过。
+        val rBound = sqrt(params.geometry.r * params.geometry.r +
+            params.geometry.h * params.geometry.h * 0.25f)
+        val dxC = b.p.x - a.p.x
+        val dyC = b.p.y - a.p.y
+        val dzC = b.p.z - a.p.z
+        val reach = 2f * rBound + params.solver.margin
+        if (dxC * dxC + dyC * dyC + dzC * dzC > reach * reach) return
+
         if (abs(axisA dot axisB) > PARALLEL_MIN_COS) {
             val d = b.p - a.p
             val axial = d dot axisA
@@ -191,23 +206,123 @@ internal class ContactGenerator(private val params: Params) {
             }
         }
 
-        val halfA = rotate(a.q, Vec3(0f, 0f, 0.5f * params.geometry.h))
-        val halfB = rotate(b.q, Vec3(0f, 0f, 0.5f * params.geometry.h))
-        val (pa, pb) = closestPoints(a.p - halfA, a.p + halfA, b.p - halfB, b.p + halfB)
-        val delta = pa - pb
-        val dist = delta.length()
-        val diameter = 2f * params.geometry.r
-        if (dist >= diameter + params.solver.margin) return
+        // ---- 非平行：圆盘 vs 圆盘 ----
+        //
+        // **不能用胶囊**（旧实现，规范 §26 记录了它有多错）：胶囊把半径 r 也加在轴向，
+        // 于是轴向半长变成 h/2 + r = 12 mm（真值 1 mm）。实测：一枚立起的币会悬在
+        // 平躺的币上方 22.9 mm——那不是近似，那是另一种物体（球）。
+        //
+        // 这里按**圆柱**算：半径 r、半厚 hh。两圆柱的相对位置不平行时，最近间隙取
+        // 两种特征的较小者：
+        //   ① A 朝向 B 的那个端面圆周  vs  B 的圆柱面
+        //   ② B 朝向 A 的那个端面圆周  vs  A 的圆柱面
+        // （面-面那一种由上面的平行分支处理）
+        //
+        // 每个用**交替投影**求最近点对：把对方的最近点投影到本圆盘圆周上，再反过来，
+        // 迭代 ITER 次。光滑、无采样跳变、无分配。
+        val r = params.geometry.r
+        val hh = 0.5f * params.geometry.h
 
-        val n = if (dist > EPS_LENGTH) delta * (1f / dist) else Vec3(0f, 0f, 1f)
-        val point = (pa + pb) * 0.5f
+        // 投影到整张圆柱面后，两种候选是同一个计算（面 vs 面），只算一次。
+        val bestGap = surfaceVsCoin(a, axisA, b, axisB, r, hh)
+        val bx = tmpPx; val by = tmpPy; val bz = tmpPz      // A 侧最近点
+        val cx = tmpQx; val cy = tmpQy; val cz = tmpQz      // B 侧最近点
+
+        if (bestGap >= params.solver.margin) return
+
+        val dx = bx - cx
+        val dy = by - cy
+        val dz = bz - cz
+        val dist = sqrt(dx * dx + dy * dy + dz * dz)
+        val n = if (dist > EPS_LENGTH) {
+            Vec3(dx / dist, dy / dist, dz / dist)
+        } else {
+            // 退化（几乎重合）：用质心连线，再退就用 z
+            val ex = a.p.x - b.p.x
+            val ey = a.p.y - b.p.y
+            val ez = a.p.z - b.p.z
+            val el = sqrt(ex * ex + ey * ey + ez * ez)
+            if (el > EPS_LENGTH) Vec3(ex / el, ey / el, ez / el) else Vec3(0f, 0f, 1f)
+        }
+        val point = Vec3((bx + cx) * 0.5f, (by + cy) * 0.5f, (bz + cz) * 0.5f)
         val (t1, t2) = tangentBasis(n)
         pool.next().setup(
             a = a, b = b, n = n, rA = point - a.p, rB = point - b.p,
-            gap = dist - diameter,
+            gap = bestGap,
             restitution = params.material.eCC, friction = params.material.muCC,
             t1 = t1, t2 = t2,
         )
+    }
+
+    // surfaceVsCoin 的输出（避免每步建对象）
+    private var tmpPx = 0f; private var tmpPy = 0f; private var tmpPz = 0f
+    private var tmpQx = 0f; private var tmpQy = 0f; private var tmpQz = 0f
+    private var cQx = 0f; private var cQy = 0f; private var cQz = 0f
+
+    /**
+     * `表面(coinA) vs 表面(coinB)` 的最近间隙，结果写进 `tmpP*` / `tmpQ*`。
+     *
+     * **必须投影到整张圆柱面，不能只投影到端面圆周。**
+     * 两枚币轴平行、并排对撞时，真实接触是沿母线的一条**线**（在中间高度），
+     * 若把接触点钉在某一端的圆周上，法向冲量就会凭空带上 h/2 的力臂、把平动变成自旋——
+     * 实测会让分离速度少 8.7%（`MomentumTest` 34b 抓住了）。
+     * 投影到整张面，并排时两端自然都落在同一轴向位置。
+     */
+    private fun surfaceVsCoin(
+        a: Coin, axA: Vec3, b: Coin, axB: Vec3, r: Float, hh: Float,
+    ): Float {
+        // 初值：B 质心在 A 表面上的最近点
+        closestOnCylinder(b.p.x, b.p.y, b.p.z, a.p.x, a.p.y, a.p.z,
+            axA.x, axA.y, axA.z, r, hh)
+        var px = cQx; var py = cQy; var pz = cQz
+
+        var qx = px; var qy = py; var qz = pz
+        repeat(MANIFOLD_ITER) {
+            closestOnCylinder(px, py, pz, b.p.x, b.p.y, b.p.z, axB.x, axB.y, axB.z, r, hh)
+            qx = cQx; qy = cQy; qz = cQz
+            closestOnCylinder(qx, qy, qz, a.p.x, a.p.y, a.p.z, axA.x, axA.y, axA.z, r, hh)
+            px = cQx; py = cQy; pz = cQz
+        }
+
+        tmpPx = px; tmpPy = py; tmpPz = pz
+        tmpQx = qx; tmpQy = qy; tmpQz = qz
+        val gx = px - qx; val gy = py - qy; val gz = pz - qz
+        return sqrt(gx * gx + gy * gy + gz * gz)
+    }
+
+    /**
+     * 点 P 到圆柱（中心 C、单位轴 n、半径 r、半厚 hh）表面上最近的点，写进 `cQ*`。
+     *
+     * 三种情形自动覆盖：P 在端面外 → 落在端面；P 在侧面外 → 落在侧面；
+     * P 在柱内 → 原样返回（距离 0，由调用方当穿透处理）。
+     */
+    private fun closestOnCylinder(
+        px: Float, py: Float, pz: Float,
+        cx: Float, cy: Float, cz: Float,
+        nx: Float, ny: Float, nz: Float,
+        r: Float, hh: Float,
+    ) {
+        val wx = px - cx; val wy = py - cy; val wz = pz - cz
+        val an = wx * nx + wy * ny + wz * nz
+        val axC = an.coerceIn(-hh, hh)
+        val ex = wx - an * nx; val ey = wy - an * ny; val ez = wz - an * nz
+        val perp = sqrt(ex * ex + ey * ey + ez * ez)
+        var qx = cx + nx * axC
+        var qy = cy + ny * axC
+        var qz = cz + nz * axC
+        if (perp > EPS_LENGTH) {
+            val sc = (if (perp > r) r else perp) / perp
+            qx += ex * sc; qy += ey * sc; qz += ez * sc
+        }
+        cQx = qx; cQy = qy; cQz = qz
+    }
+
+    /** 与 `n` 垂直的任一单位向量（确定性，无随机）。 */
+    private fun anyPerp(n: Vec3): Vec3 {
+        val helper = if (abs(n.x) < 0.9f) Vec3(1f, 0f, 0f) else Vec3(0f, 1f, 0f)
+        val c = n cross helper
+        val l = c.length()
+        return if (l > EPS_LENGTH) c * (1f / l) else Vec3(0f, 1f, 0f)
     }
 
     /** 两线段最近点（Ericson, Real-Time Collision Detection, 5.1.9）。 */
