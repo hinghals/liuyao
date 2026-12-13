@@ -67,7 +67,16 @@ class SessionStore(private val dir: File, private val atomic: AtomicFile = Atomi
         "tau_steps" to JsonValue.Num(line.tauSteps.toString()),
         "trace_digest" to JsonValue.Num(line.traceDigest.toString()),
         "created_at_ns" to JsonValue.Num(line.createdAtNs.toString()),
+        // v2.11 审计字段：只凭台账就能重算读面
+        "faces" to JsonValue.Str(line.faces.joinToString(",")),
+        "up" to JsonValue.Str("${line.upX},${line.upY},${line.upZ}"),
+        "final_q" to JsonValue.Str(line.finalQ.joinToString(",")),
     )
+
+    /** 解析逗号分隔的浮点串；空串或缺失返回空表。 */
+    private fun parseFloats(s: String?): List<Float> =
+        if (s.isNullOrBlank()) emptyList()
+        else s.split(',').mapNotNull { it.trim().toFloatOrNull() }
 
     private fun encodePending(traceId: String?): JsonValue =
         if (traceId == null) {
@@ -111,6 +120,11 @@ class SessionStore(private val dir: File, private val atomic: AtomicFile = Atomi
                 branches = o.optionalInt("branches") ?: Branch.NONE,
                 tauSteps = o.optionalInt("tau_steps") ?: -1,
                 traceDigest = o.optionalLong("trace_digest") ?: 0L,
+                faces = parseFloats(o.optionalStr("faces")).map { it.toInt() },
+                upX = parseFloats(o.optionalStr("up")).getOrNull(0) ?: 0f,
+                upY = parseFloats(o.optionalStr("up")).getOrNull(1) ?: 0f,
+                upZ = parseFloats(o.optionalStr("up")).getOrNull(2) ?: 0f,
+                finalQ = parseFloats(o.optionalStr("final_q")),
                 createdAtNs = o.optionalLong("created_at_ns") ?: 0L,
             )
         }

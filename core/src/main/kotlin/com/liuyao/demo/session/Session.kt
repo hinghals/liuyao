@@ -36,6 +36,20 @@ data class CastLine(
     val traceDigest: Long = 0L,
     /** 这次投掷的墙钟时间（t0_ns），只用于显示/排序。 */
     val createdAtNs: Long = 0L,
+    /**
+     * **审计用**（v2.11）：三枚币各自读出的面（+1/−1）。
+     *
+     * 与 [outcome]、[up] 和 [finalQ] 一起，让台账**只凭自己**就能验算：
+     * eadFace(q_i, up) == faces_i 且 outcomeOf(faces) == outcome。
+     * 如果不记这三样，"程序判断对不对"就只能靠读代码，无法实证。
+     */
+    val faces: List<Int> = emptyList(),
+    /** 读面时用的「上」方向（实测比力归一化）。 */
+    val upX: Float = 0f,
+    val upY: Float = 0f,
+    val upZ: Float = 0f,
+    /** 终态三枚币的姿态四元数，按 w,x,y,z 依次平铺（12 个数）。 */
+    val finalQ: List<Float> = emptyList(),
 ) {
     val isYang: Boolean get() = Faces.isYang(outcome)
     val yinYang: String get() = Faces.yinYangOf(outcome)
@@ -137,6 +151,11 @@ class Session(
                 tauSteps = result.tauSteps,
                 traceDigest = result.traceDigest,
                 createdAtNs = createdAtNs,
+                faces = result.faces,
+                upX = result.up.x,
+                upY = result.up.y,
+                upZ = result.up.z,
+                finalQ = result.finalState.coins.flatMap { listOf(it.q.w, it.q.x, it.q.y, it.q.z) },
             )
         }
         voided = false

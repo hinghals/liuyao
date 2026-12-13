@@ -128,4 +128,6 @@ class ThrowResult(
     val inputSha256: String,
     val seed: Long,
     val finalState: SessionState,
+    /** 读面时用的「上」方向（实测比力归一化）。记进台账，才能离线重算读面。 */
+    val up: Vec3 = Vec3(0f, 0f, 1f),
 )

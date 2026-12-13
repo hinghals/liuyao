@@ -97,6 +97,7 @@ internal class ThrowRunner(
             inputSha256 = inputSha256,
             seed = seed,
             finalState = session,
+            up = up,
         )
     }
 
