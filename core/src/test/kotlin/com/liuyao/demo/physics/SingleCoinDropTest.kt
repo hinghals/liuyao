@@ -14,7 +14,7 @@ import kotlin.math.abs
  */
 class SingleCoinDropTest {
 
-    private val p = Params()
+    private val p = Params().let { it.copy(geometry = it.geometry.copy(container = ContainerShape.BOX)) } // 这些测的是**平面地板**上的物理，与容器形状无关，显式用盒子
 
     /** 32 落地不穿透，状态量始终合法 */
     @Test

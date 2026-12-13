@@ -61,7 +61,7 @@ data class GeometryConfig(
      * 所以**币被强制水平**，倾斜就抬高重心 ⟹ 稳定。赤道处虽然曲面竖直，但径向水平，
      * 法向撑不住重力，站不住。
      */
-    val container: ContainerShape = ContainerShape.SHELL,
+    val container: ContainerShape = ContainerShape.SPHERE,
     /** 旋转中心 = 盒中心（Θ 第 8 条改写）。 */
     val boxOrigin: Vec3 = Vec3(0.033f, 0.033f, 0.033f),
 )

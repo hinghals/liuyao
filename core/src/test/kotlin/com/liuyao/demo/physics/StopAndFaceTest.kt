@@ -17,7 +17,7 @@ class StopAndFaceTest {
     /** 36 停时不能退化：初态就静止，但必须等过 shakeEndIndex 才允许收停 */
     @Test
     fun `36 初态就静止时 tau 仍要等过 shakeEndIndex`() {
-        val big = p.copy(geometry = p.geometry.copy(lx = 0.30f, ly = 0.30f, lz = 0.10f))
+        val big = p.copy(geometry = p.geometry.copy(lx = 0.30f, ly = 0.30f, lz = 0.10f, container = ContainerShape.BOX))
         val resting = SessionState(
             listOf(
                 Coin(p = Vec3(0.10f, 0.10f, big.geometry.h / 2f)),

@@ -55,7 +55,7 @@ class MomentumTest {
      */
     @Test
     fun `34b 币币正碰：动量守恒且分离速度等于 eCC 乘接近速度`() {
-        val big = p.copy(geometry = p.geometry.copy(lx = 0.30f, ly = 0.30f, lz = 0.10f), limits = p.limits.copy(maxSteps = 2048))
+        val big = p.copy(geometry = p.geometry.copy(lx = 0.30f, ly = 0.30f, lz = 0.10f, container = ContainerShape.BOX), limits = p.limits.copy(maxSteps = 2048))
         val z = 0.05f
         val a = Coin(p = Vec3(0.13f, 0.15f, z), v = Vec3(1f, 0f, 0f))
         val b = Coin(p = Vec3(0.17f, 0.15f, z), v = Vec3(-1f, 0f, 0f))
@@ -94,7 +94,7 @@ class MomentumTest {
     /** 34c 互撞后不重叠 */
     @Test
     fun `34c 多枚互撞后中心距始终不小于 2r 减 slop`() {
-        val big = p.copy(geometry = p.geometry.copy(lx = 0.20f, ly = 0.20f, lz = 0.10f))
+        val big = p.copy(geometry = p.geometry.copy(lx = 0.20f, ly = 0.20f, lz = 0.10f, container = ContainerShape.BOX))
         val state = SessionState(
             listOf(
                 Coin(p = Vec3(0.06f, 0.10f, 0.05f), v = Vec3(1.5f, 0f, 0f)),

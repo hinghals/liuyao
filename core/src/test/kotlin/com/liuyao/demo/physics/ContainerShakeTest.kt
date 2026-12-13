@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
  */
 class ContainerShakeTest {
 
-    private val p = Params()
+    private val p = Params().let { it.copy(geometry = it.geometry.copy(container = ContainerShape.BOX)) } // 这些测的是**平面地板**上的物理，与容器形状无关，显式用盒子
 
     /** 35 静止场景必须退化成纯重力 */
     @Test
