@@ -107,7 +107,7 @@ class ParamsHashTest {
     @Test
     fun `30d Θ 必须包含全部已知差异`() {
         val lines = p.deviations.lines().filter { it.isNotBlank() }
-        assertEquals(22, lines.size, "§14 八条 + 本项目十四条（9–22）；v2.1 删原第 9；v2.3 加 18；v2.4 加 19；v2.6 加 20（睡眠）；v2.7 加 21（摇动禁睡）；v2.10 加 22（edge 阈值）")
+        assertEquals(23, lines.size, "§14 八条 + 本项目十五条（9–23）；v2.1 删原第 9；v2.3 加 18；v2.4 加 19；v2.6 加 20；v2.7 加 21；v2.10 加 22；v2.12 加 23（六边形流形）")
         lines.forEachIndexed { i, line ->
             assertTrue(line.trimStart().startsWith("${i + 1} "), "第 ${i + 1} 条编号不对：$line")
         }

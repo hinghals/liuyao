@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
 class ParamHashRegressionTest {
 
     /** 由 `ParamHash.of(Params())` 实测得到（2026-12-10，FORMAT=1）。 */
-    private val golden = "a945958cafcc682239d8bd2565d1e0bfafca12701b99fd8ed5e0eae4706f3391"
+    private val golden = "e8a8759b88f4b3ea5867d49655792201bb613622634894be3a111d91bdc50ab6"
 
     @Test
     fun `44 默认参数的规范化哈希与黄金值一致`() {
