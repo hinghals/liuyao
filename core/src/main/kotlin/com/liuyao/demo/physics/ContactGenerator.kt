@@ -25,7 +25,7 @@ internal const val MANIFOLD_RADIUS_RATIO = 0.95f
 
 /** 三点流形的三个方位角：互隔 120°，与 MANIFOLD_ANGLES_RAD 一致。 */
 internal val MANIFOLD_ANGLES_RAD =
-    doubleArrayOf(90.0, 210.0, 330.0).map { Math.toRadians(it).toFloat() }
+    doubleArrayOf(0.0, 60.0, 120.0, 180.0, 240.0, 300.0).map { Math.toRadians(it).toFloat() }
 
 internal class ContactGenerator(private val params: Params) {
 
