@@ -14,9 +14,9 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Compose-BOM%202026.09-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Android](https://img.shields.io/badge/Android-26%20%E2%86%92%2037-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#run)
-[![Tests](https://img.shields.io/badge/tests-205%20passing-3E7C6A?style=for-the-badge)](#quality)
+[![Tests](https://img.shields.io/badge/tests-224%20passing-3E7C6A?style=for-the-badge)](#quality)
 [![Lint](https://img.shields.io/badge/lint-0%20issues-C9A45C?style=for-the-badge&logo=androidstudio&logoColor=white)](#quality)
-[![Download](https://img.shields.io/badge/Download-APK%201.2%20MB-C9A45C?style=for-the-badge&logo=android&logoColor=white)](https://github.com/hinghals/liuyao/releases/latest)
+[![Download](https://img.shields.io/badge/Download-APK%202.3%20MB-C9A45C?style=for-the-badge&logo=android&logoColor=white)](https://github.com/hinghals/liuyao/releases/latest)
 
 <br/>
 
@@ -24,7 +24,7 @@
 
 <br/>
 
-<sub>v0.2.2 · 六次投掷，一卦请成</sub>
+<sub>v0.4.0 · 六次投掷，一卦请成</sub>
 
 </div>
 
@@ -144,8 +144,8 @@ flowchart TB
 | UI | Jetpack Compose + Material 3 | BOM 2026.09.00 |
 | 构建 | AGP / Gradle / JDK | 9.5.3 / 9.9.3 / 27（产出 JVM 17 字节码） |
 | 目标 | compileSdk / targetSdk / minSdk | 37 / 37 / 26 |
-| 测试 | JUnit 5 + 真机轨迹夹具 | 205 tests（含架构守卫） |
-| 体积 | R8 + resource shrink | release ≈ 1.2 MB |
+| 测试 | JUnit 5 + 真机轨迹夹具 | 224 tests（含架构守卫） |
+| 体积 | R8 + resource shrink | release ≈ 2.3 MB |
 
 <br/>
 
@@ -160,7 +160,7 @@ flowchart TB
 git clone https://github.com/hinghals/liuyao.git
 cd liuyao
 
-./gradlew :core:test              # 205 个测试，约 10 s
+./gradlew :core:test              # 224 个测试，约 10 s
 ./gradlew :app:assembleDebug      # debug APK ≈ 11.5 MB
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -180,7 +180,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 > 性能重写的基线、逐项手段与复现命令见 [性能记录](docs/PERFORMANCE.md)。同一 JVM 基准下，单投从 90.4 ms / 61.8 MB 降到 56.1 ms / 2.1 MB，黄金摘要与在线/离线等价测试不变。
 
-| 205 | 0 | ≤ 400 | 7 / 7 |
+| 224 | 0 | ≤ 400 | 7 / 7 |
 | :--: | :--: | :--: | :--: |
 | 单元测试 | lint issue | 单文件行数 | 真机夹具停稳 |
 
@@ -299,9 +299,9 @@ assets/                    README 资源
 - [x] **v0.2.2** 撤销公理 A8：每投独立，依大衍「合拢再分」/ 三钱「重摇」。
       规范升 v2.1，删 1 条偏差，统计协议回到 iid；43 卦真机数据归档进 `docs/data/`。
       **物理核一行未改**（黄金测试步数 6175 不变），`paramsHash` 变为 `23d4207a…`
-- [x] **当前开发版** 手动指定六爻（阴阳 × 动静，六爻齐全才可排盘）；摇卦结果只读直排盘
-- [x] **当前开发版** 京房八宫纳甲基础盘：四柱、月建日辰、旬空、本卦变卦、纳甲、六亲六神、世应、动爻、伏神
-- [x] **当前开发版** 架构重构：纯 `ReadingSession` 用例 · 显式组合根 · ViewModel 去业务化 · A1–A4 架构守卫
+- [x] **v0.4.0** 手动指定六爻（阴阳 × 动静，六爻齐全才可排盘）；摇卦结果只读直排盘
+- [x] **v0.4.0** 京房八宫纳甲基础盘：四柱、月建日辰、旬空、本卦变卦、纳甲、六亲六神、世应、动爻、伏神
+- [x] **v0.4.0** 架构重构：纯 `ReadingSession` 用例 · 显式组合根 · ViewModel 去业务化 · A1–A4 架构守卫
 - [ ] 录制计时与缓冲收进纯 reducer
 - [ ] 真机手感验收 + baseline profile
 
