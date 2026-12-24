@@ -107,12 +107,11 @@ class SensorRecorder(
         state = RecorderState.IDLE
     }
 
-    fun onSample(sample: Sample) {
-        when (state) {
-            RecorderState.IDLE, RecorderState.DONE -> return
-            RecorderState.RECORDING -> onShakeSample(sample)
-            RecorderState.TAIL -> onTailSample(sample)
-        }
+    /** @return 样本是否真的进入了轨迹缓冲；在线物理只能使用被接受的样本。 */
+    fun onSample(sample: Sample): Boolean = when (state) {
+        RecorderState.IDLE, RecorderState.DONE -> false
+        RecorderState.RECORDING -> onShakeSample(sample)
+        RecorderState.TAIL -> onTailSample(sample)
     }
 
     /**
@@ -172,23 +171,25 @@ class SensorRecorder(
 
     // ---------------------------------------------------------------- 内部
 
-    private fun onShakeSample(sample: Sample) {
+    private fun onShakeSample(sample: Sample): Boolean {
         val us = relativeUs(sample.timestampNs)
-        if (store(sample, us) && us > shakeEndUs) shakeEndUs = us
+        val stored = store(sample, us)
+        if (stored && us > shakeEndUs) shakeEndUs = us
+        return stored
     }
 
-    private fun onTailSample(sample: Sample) {
+    private fun onTailSample(sample: Sample): Boolean {
         val us = relativeUs(sample.timestampNs)
         // 边界检查在容量检查之前：缓冲满了也必须能收尾，否则卡死在 TAIL
         if (us.toLong() > shakeEndUs.toLong() + tailUs.toLong()) {
             state = RecorderState.DONE
-            return
+            return false
         }
         if (us <= shakeEndUs) {
             droppedLate++
-            return
+            return false
         }
-        store(sample, us)
+        return store(sample, us)
     }
 
     private fun relativeUs(timestampNs: Long): Int {

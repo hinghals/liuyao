@@ -75,10 +75,15 @@ android {
     lint {
         lintConfig = file("lint.xml")
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
     implementation(project(":core"))
+    testImplementation(libs.junit4)
 
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)

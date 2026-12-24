@@ -1,11 +1,11 @@
 package com.liuyao.demo.ui
 
 import com.liuyao.demo.capture.ShakeStats
+import com.liuyao.demo.application.port.TraceRepository
 import com.liuyao.demo.solver.Solver
 import com.liuyao.demo.trace.SensorRanges
 import com.liuyao.demo.trace.Trace
 import com.liuyao.demo.trace.TraceFlags
-import com.liuyao.demo.trace.TraceRepository
 
 /**
  * 提交调度：重活（统计、落盘、求解、列目录）放后台，状态更新 post 回 UI 线程。

@@ -11,6 +11,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.liuyao.demo.R
 
+/** 排盘正文字体：内置 Noto Sans SC Regular/Medium 两个矢量字重子集（OFL）。 */
+val LiuYaoSans = FontFamily(
+    Font(R.font.noto_sans_sc_regular, weight = FontWeight.Normal),
+    Font(R.font.noto_sans_sc_medium, weight = FontWeight.Medium),
+)
+
 /** 标题/卦象：Noto Serif SC 子集（OFL，静态 600）。 */
 val LiuYaoSerif = FontFamily(
     Font(R.font.noto_serif_sc, weight = FontWeight.SemiBold),
@@ -53,23 +59,23 @@ private val MoonTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = LiuYaoSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
+        fontSize = 26.sp,
         lineHeight = 34.sp,
-        letterSpacing = 1.sp,
+        letterSpacing = 0.6.sp,
     ),
     titleLarge = TextStyle(
         fontFamily = LiuYaoSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
+        fontSize = 21.sp,
         lineHeight = 30.sp,
-        letterSpacing = 0.6.sp,
+        letterSpacing = 0.4.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = LiuYaoSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 24.sp,
-        letterSpacing = 0.4.sp,
+        letterSpacing = 0.2.sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -85,22 +91,23 @@ private val MoonTypography = Typography(
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 11.sp,
-        lineHeight = 17.sp,
-        letterSpacing = 0.2.sp,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.1.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.8.sp,
+        letterSpacing = 0.6.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 10.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.8.sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.5.sp,
     ),
 )
 

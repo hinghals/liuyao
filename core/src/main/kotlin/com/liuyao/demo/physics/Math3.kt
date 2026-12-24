@@ -30,13 +30,32 @@ data class Quat(val w: Float, val x: Float, val y: Float, val z: Float) {
 
 /** 体坐标向量转到容器系：`v' = q v q*`。 */
 fun rotate(q: Quat, v: Vec3): Vec3 {
-    val u = Vec3(q.x, q.y, q.z)
-    val t = u cross v * 2f
-    return v + t * q.w + (u cross t)
+    // 展开 q v q*，保持原向量表达式的运算顺序，但只创建最终结果。
+    // 热路径里每个接触候选都会调用它，中间 Vec3 会直接变成 GC 压力。
+    val tx = (q.y * v.z - q.z * v.y) * 2f
+    val ty = (q.z * v.x - q.x * v.z) * 2f
+    val tz = (q.x * v.y - q.y * v.x) * 2f
+    return Vec3(
+        (v.x + tx * q.w) + (q.y * tz - q.z * ty),
+        (v.y + ty * q.w) + (q.z * tx - q.x * tz),
+        (v.z + tz * q.w) + (q.x * ty - q.y * tx),
+    )
 }
 
 /** 容器系向量转到体坐标（[rotate] 的逆，q 单位化时等于共轭）。 */
-fun rotateInv(q: Quat, v: Vec3): Vec3 = rotate(Quat(q.w, -q.x, -q.y, -q.z), v)
+fun rotateInv(q: Quat, v: Vec3): Vec3 {
+    val ux = -q.x
+    val uy = -q.y
+    val uz = -q.z
+    val tx = (uy * v.z - uz * v.y) * 2f
+    val ty = (uz * v.x - ux * v.z) * 2f
+    val tz = (ux * v.y - uy * v.x) * 2f
+    return Vec3(
+        (v.x + tx * q.w) + (uy * tz - uz * ty),
+        (v.y + ty * q.w) + (uz * tx - ux * tz),
+        (v.z + tz * q.w) + (ux * ty - uy * tx),
+    )
+}
 
 fun Quat.normalized(): Quat {
     val n = kotlin.math.sqrt(w * w + x * x + y * y + z * z)

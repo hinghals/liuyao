@@ -37,6 +37,31 @@ internal class ContainerSurface(private val params: Params) {
     private val cy = 0.5f * params.geometry.ly
     private val cz = 0.5f * params.geometry.lz
     private val sphereR = 0.5f * minOf(params.geometry.lx, params.geometry.ly, params.geometry.lz)
+    private val rotated = V3M()
+
+    /** 18 个采样点的体坐标；只算一次，后续每币每步只做旋转与距离判定。 */
+    private val sampleX = FloatArray(18)
+    private val sampleY = FloatArray(18)
+    private val sampleZ = FloatArray(18)
+
+    init {
+        val stepAngle = PI.toFloat() / 4f
+        val hh = 0.5f * params.geometry.h
+        val r = params.geometry.r
+        for (side in 0..1) {
+            val off = if (side == 0) -hh else hh
+            val base = side * 9
+            sampleX[base] = 0f
+            sampleY[base] = 0f
+            sampleZ[base] = off
+            for (k in 0 until 8) {
+                val angle = k * stepAngle
+                sampleX[base + 1 + k] = r * cos(angle)
+                sampleY[base + 1 + k] = r * sin(angle)
+                sampleZ[base + 1 + k] = off
+            }
+        }
+    }
 
     /** 抛物面半径（仅 SHELL 用）。 */
     fun radius(z: Float): Float {
@@ -92,17 +117,14 @@ internal class ContainerSurface(private val params: Params) {
         var by = 0f
         var bz = 0f
 
-        for (side in 0..1) {
-            val off = if (side == 0) -hh else hh
-            val fc = coin.p + rotate(coin.q, Vec3(0f, 0f, off))
-            val g0 = gap(fc.x, fc.y, fc.z)
-            if (g0 < best) { best = g0; bx = fc.x; by = fc.y; bz = fc.z }
-            for (k in 0 until 8) {
-                val a = k * (PI.toFloat() / 4f)
-                val w = coin.p + rotate(coin.q, Vec3(r * cos(a), r * sin(a), off))
-                val g = gap(w.x, w.y, w.z)
-                if (g < best) { best = g; bx = w.x; by = w.y; bz = w.z }
-            }
+        // 18 点扫描是每步每币必经的最热路径。直接标量旋转 + 复用槽位，顺序不变。
+        for (i in 0 until 18) {
+            rotated.setRotate(coin.q, sampleX[i], sampleY[i], sampleZ[i])
+            val wx = coin.p.x + rotated.x
+            val wy = coin.p.y + rotated.y
+            val wz = coin.p.z + rotated.z
+            val g = gap(wx, wy, wz)
+            if (g < best) { best = g; bx = wx; by = wy; bz = wz }
         }
         if (best >= margin) return
 

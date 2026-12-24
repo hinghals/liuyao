@@ -3,11 +3,11 @@ package com.liuyao.demo.application
 import com.liuyao.demo.physics.Engine
 import com.liuyao.demo.physics.Params
 import com.liuyao.demo.physics.ThrowResult
+import com.liuyao.demo.application.port.SessionRepository
+import com.liuyao.demo.application.port.TraceRepository
 import com.liuyao.demo.session.CastLine
 import com.liuyao.demo.session.Session
-import com.liuyao.demo.trace.SessionRepository
 import com.liuyao.demo.trace.Trace
-import com.liuyao.demo.trace.TraceRepository
 
 /** 一次投掷的结果，给 UI 用。 */
 sealed interface CastOutcome {
@@ -54,11 +54,14 @@ class CastUseCase(
 
     /** 重开一次 +1：投掷算完发现代次变了就丢弃。 */
     private var generation = 0
+    /** 所属 ViewModel 已销毁：此后再不允许本实例写会话（在途结果只能被丢弃）。 */
+    @Volatile
+    private var closed = false
 
     private val paramsHash: String = PhysicsApi.paramsHash(params)
 
     fun shouldCast(traceId: String): Boolean = synchronized(lock) {
-        !currentSession.complete && currentSession.lines.none { it.traceId == traceId }
+        !closed && !currentSession.complete && currentSession.lines.none { it.traceId == traceId }
     }
 
     /**
@@ -70,6 +73,7 @@ class CastUseCase(
      * @return 是否成功落盘；失败时调用方仍可继续（只是失去崩溃恢复能力）
      */
     fun noteSaved(traceId: String): Boolean = synchronized(lock) {
+        if (closed) return@synchronized false
         currentSession.markPending(traceId)
         try {
             sessions.save(currentSession)
@@ -88,6 +92,7 @@ class CastUseCase(
      * @return 真的补投了才返回结果；没有待投标记返回 null
      */
     fun resumePending(): CastOutcome? {
+        if (closed) return null
         val id = synchronized(lock) {
             currentSession.pendingTraceId ?: sessions.loadPending()
         } ?: return null
@@ -141,6 +146,7 @@ class CastUseCase(
     fun cast(traceId: String): CastOutcome {
         val start: Start
         synchronized(lock) {
+            if (closed) return CastOutcome.Rejected("会话已关闭")
             if (currentSession.complete) return CastOutcome.Rejected("六爻已满")
             if (currentSession.lines.any { it.traceId == traceId }) {
                 return CastOutcome.Rejected("这段轨迹已经记过一爻")
@@ -169,6 +175,11 @@ class CastUseCase(
             }
             if (currentSession.lines.any { it.traceId == traceId }) {
                 return@synchronized CastOutcome.Rejected("这段轨迹已经记过一爻")
+            }
+            // 模拟在锁外进行：期间另一条并发投掷可能已经记下一爻。序号决定随机初态
+            // 与 throw_index 审计字段，过期序号的结果不能写回（否则两爻会共用同一个种子/序号）。
+            if (currentSession.lines.size != start.index) {
+                return@synchronized CastOutcome.Rejected("会话已变化，本次投掷作废")
             }
 
             val snapshot = currentSession.snapshot()
@@ -201,13 +212,24 @@ class CastUseCase(
     /** 重开一卦：清空并落盘。递增 [generation]，让在途的投掷作废。 */
     fun reset() {
         synchronized(lock) {
+            val next = Session(params)
+            // 先成功落盘再替换内存事实：写盘失败时 reset 抛给调用方（UI 显示失败并
+            // 中止后续清轨迹），旧会话与在途投掷保持原样，不能制造“内存已空、磁盘还是旧卦”。
+            sessions.save(next)
             generation++
-            currentSession = Session(params)
-            try {
-                sessions.save(currentSession)
-            } catch (_: Exception) {
-                // 重开失败就保持内存状态，下一次投掷会再试
-            }
+            currentSession = next
+        }
+    }
+
+    /**
+     * ViewModel 真正销毁时调用：递增代次并拒绝后续写入。
+     * 已在计算的物理无法中断，但它回来时会因代次/关闭标记作废；提交线程晚到的
+     * noteSaved 也不会再覆盖下一个 ViewModel 加载后的会话。
+     */
+    fun cancelPendingWrites() {
+        synchronized(lock) {
+            closed = true
+            generation++
         }
     }
 

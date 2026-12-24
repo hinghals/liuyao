@@ -17,28 +17,41 @@ internal class Integrator(private val params: Params) {
     }
 
     private val inertia = Inertia(params)
+    private val angular = V3M()
 
     fun integrate(state: SessionState, dt: Float, motion: Motion) {
         for (coin in state.coins) {
-            coin.p += coin.v * dt
-            coin.w += inertia.angularAccelBody(coin, motion.omega, motion.dOmega) * dt
+            // 全部标量更新：与 Vec3 表达式的运算顺序一致，但不产生中间向量。
+            coin.p = Vec3(coin.p.x + coin.vx * dt, coin.p.y + coin.vy * dt, coin.p.z + coin.vz * dt)
+            inertia.angularAccelBodyInto(
+                coin,
+                motion.omegaX, motion.omegaY, motion.omegaZ,
+                motion.dOmegaX, motion.dOmegaY, motion.dOmegaZ,
+                angular,
+            )
+            coin.wx += angular.x * dt
+            coin.wy += angular.y * dt
+            coin.wz += angular.z * dt
 
-            val angle = coin.w.length() * dt
+            val w2 = coin.wx * coin.wx + coin.wy * coin.wy + coin.wz * coin.wz
+            val wLen = kotlin.math.sqrt(w2)
+            val angle = wLen * dt
             if (angle > MIN_SPIN_RAD) {
-                val axis = coin.w * (1f / coin.w.length())
+                val invLen = 1f / wLen
                 val half = 0.5f * angle
                 val s = sin(half)
-                val dq = Quat(cos(half), axis.x * s, axis.y * s, axis.z * s)
-                coin.q = (coin.q * dq).normalized()
+                val dw = cos(half)
+                val dx = coin.wx * invLen * s
+                val dy = coin.wy * invLen * s
+                val dz = coin.wz * invLen * s
+                val q = coin.q
+                val nw = q.w * dw - q.x * dx - q.y * dy - q.z * dz
+                val nx = q.w * dx + q.x * dw + q.y * dz - q.z * dy
+                val ny = q.w * dy - q.x * dz + q.y * dw + q.z * dx
+                val nz = q.w * dz + q.x * dy - q.y * dx + q.z * dw
+                val n = kotlin.math.sqrt(nw * nw + nx * nx + ny * ny + nz * nz)
+                coin.q = if (n <= 0f) Quat.IDENTITY else Quat(nw / n, nx / n, ny / n, nz / n)
             }
         }
     }
-
-    /** 四元数乘法：`a ⊗ b`。 */
-    private operator fun Quat.times(o: Quat): Quat = Quat(
-        w * o.w - x * o.x - y * o.y - z * o.z,
-        w * o.x + x * o.w + y * o.z - z * o.y,
-        w * o.y - x * o.z + y * o.w + z * o.x,
-        w * o.z + x * o.y - y * o.x + z * o.w,
-    )
 }

@@ -58,27 +58,27 @@ internal class ImpulseSolver(private val params: Params) {
     private fun prepare(c: Contact) {
         val other = c.b
         c.k = invMass + (if (other != null) invMass else 0f) +
-            inertia.angularTerm(c.a, c.rA, c.n) +
-            (if (other != null) inertia.angularTerm(other, c.rB, c.n) else 0f) +
+            inertia.angularTerm(c.a, c.rAx, c.rAy, c.rAz, c.nx, c.ny, c.nz) +
+            (if (other != null) inertia.angularTerm(other, c.rBx, c.rBy, c.rBz, c.nx, c.ny, c.nz) else 0f) +
             params.solver.cfmEps
-        c.kt1 = tangentMass(c, c.t1)
-        c.kt2 = tangentMass(c, c.t2)
+        c.kt1 = tangentMass(c, c.t1x, c.t1y, c.t1z)
+        c.kt2 = tangentMass(c, c.t2x, c.t2y, c.t2z)
         val vn0 = normalVelocity(c)
         c.approach = -vn0
         c.vnTarget = computeVnTarget(c.gap, vn0, c.restitution, params)
         // 冲量响应算子：位姿在整段求解里不变，每步算一次
-        c.mA = inertia.responseMatrix(c.a, c.rA)
-        c.mB = c.b?.let { inertia.responseMatrix(it, c.rB) } ?: Mat3.ZERO
+        inertia.fillResponseMatrix(c.a, c.rAx, c.rAy, c.rAz, c.mA)
+        if (other != null) inertia.fillResponseMatrix(other, c.rBx, c.rBy, c.rBz, c.mB)
         c.lambda = 0f
         c.lambdaT1 = 0f
         c.lambdaT2 = 0f
     }
 
-    private fun tangentMass(c: Contact, dir: Vec3): Float {
+    private fun tangentMass(c: Contact, dx: Float, dy: Float, dz: Float): Float {
         val other = c.b
         return invMass + (if (other != null) invMass else 0f) +
-            inertia.angularTerm(c.a, c.rA, dir) +
-            (if (other != null) inertia.angularTerm(other, c.rB, dir) else 0f) +
+            inertia.angularTerm(c.a, c.rAx, c.rAy, c.rAz, dx, dy, dz) +
+            (if (other != null) inertia.angularTerm(other, c.rBx, c.rBy, c.rBz, dx, dy, dz) else 0f) +
             params.solver.cfmEps
     }
 
@@ -125,37 +125,52 @@ internal class ImpulseSolver(private val params: Params) {
 
     /** 相对速度写入 [rel]（原地算，不建 Vec3）。 */
     private val rel = V3M()
-    private val tmp = V3M()
-
-    private fun pointVelocityInto(coin: Coin, rx: Float, ry: Float, rz: Float) {
-        tmp.setRotate(coin.q, coin.wx, coin.wy, coin.wz)
-        val cx = tmp.y * rz - tmp.z * ry
-        val cy = tmp.z * rx - tmp.x * rz
-        val cz = tmp.x * ry - tmp.y * rx
-        rel.set(coin.vx + cx, coin.vy + cy, coin.vz + cz)
-    }
 
     private fun relativeVelocity(c: Contact) {
-        pointVelocityInto(c.a, c.rA.x, c.rA.y, c.rA.z)
-        val ax = rel.x
-        val ay = rel.y
-        val az = rel.z
-        val other = c.b ?: return
-        pointVelocityInto(other, c.rB.x, c.rB.y, c.rB.z)
-        rel.set(ax - rel.x, ay - rel.y, az - rel.z)
+        // 局部标量展开 rotate(q, w) 与叉乘。每个顺序冲量迭代、每个接触都会走这里，
+        // 避免复用 V3M 时反复读写对象字段；运算顺序与标量 rotate 完全一致。
+        val a = c.a
+        val aq = a.q
+        val aTx = (aq.y * a.wz - aq.z * a.wy) * 2f
+        val aTy = (aq.z * a.wx - aq.x * a.wz) * 2f
+        val aTz = (aq.x * a.wy - aq.y * a.wx) * 2f
+        val awx = (a.wx + aTx * aq.w) + (aq.y * aTz - aq.z * aTy)
+        val awy = (a.wy + aTy * aq.w) + (aq.z * aTx - aq.x * aTz)
+        val awz = (a.wz + aTz * aq.w) + (aq.x * aTy - aq.y * aTx)
+        val ax = a.vx + (awy * c.rAz - awz * c.rAy)
+        val ay = a.vy + (awz * c.rAx - awx * c.rAz)
+        val az = a.vz + (awx * c.rAy - awy * c.rAx)
+        val other = c.b
+        if (other == null) {
+            rel.set(ax, ay, az)
+            return
+        }
+        val bq = other.q
+        val bTx = (bq.y * other.wz - bq.z * other.wy) * 2f
+        val bTy = (bq.z * other.wx - bq.x * other.wz) * 2f
+        val bTz = (bq.x * other.wy - bq.y * other.wx) * 2f
+        val bwx = (other.wx + bTx * bq.w) + (bq.y * bTz - bq.z * bTy)
+        val bwy = (other.wy + bTy * bq.w) + (bq.z * bTx - bq.x * bTz)
+        val bwz = (other.wz + bTz * bq.w) + (bq.x * bTy - bq.y * bTx)
+        rel.set(
+            ax - (other.vx + (bwy * c.rBz - bwz * c.rBy)),
+            ay - (other.vy + (bwz * c.rBx - bwx * c.rBz)),
+            az - (other.vz + (bwx * c.rBy - bwy * c.rBx)),
+        )
     }
 
     private fun normalVelocity(c: Contact): Float {
         relativeVelocity(c)
-        return rel.x * c.n.x + rel.y * c.n.y + rel.z * c.n.z
+        return rel.x * c.nx + rel.y * c.ny + rel.z * c.nz
     }
 
-    private fun applyImpulse(c: Contact, dir: Vec3, lambda: Float) {
+    private fun applyImpulse(c: Contact, dx: Float, dy: Float, dz: Float, lambda: Float) {
         if (lambda == 0f) return
-        val jx = dir.x * lambda
-        val jy = dir.y * lambda
-        val jz = dir.z * lambda
+        applyImpulseXYZ(c, dx * lambda, dy * lambda, dz * lambda)
+    }
 
+    /** 已经乘好方向的冲量；摩擦路径直接合成，不再创建两个 Vec3。 */
+    private fun applyImpulseXYZ(c: Contact, jx: Float, jy: Float, jz: Float) {
         val a = c.a
         a.vx += jx * invMass
         a.vy += jy * invMass
@@ -180,31 +195,45 @@ internal class ImpulseSolver(private val params: Params) {
         val vn = normalVelocity(c)
         val dLambda = (c.vnTarget - vn) / c.k
         val newLambda = maxOf(0f, c.lambda + dLambda)
-        applyImpulse(c, c.n, newLambda - c.lambda)
+        applyImpulse(c, c.nx, c.ny, c.nz, newLambda - c.lambda)
         c.lambda = newLambda
     }
 
     private fun solveFriction(c: Contact) {
         // 块求解：合成 2D 冲量后按模长钳位（真正的 Coulomb 圆锥）
         relativeVelocity(c)
-        val vt1 = rel.x * c.t1.x + rel.y * c.t1.y + rel.z * c.t1.z
-        val vt2 = rel.x * c.t2.x + rel.y * c.t2.y + rel.z * c.t2.z
+        val vt1 = rel.x * c.t1x + rel.y * c.t1y + rel.z * c.t1z
+        val vt2 = rel.x * c.t2x + rel.y * c.t2y + rel.z * c.t2z
         val target1 = c.lambdaT1 - vt1 / c.kt1
         val target2 = c.lambdaT2 - vt2 / c.kt2
         val mag = sqrt(target1 * target1 + target2 * target2)
 
         val kinetic = c.friction * c.lambda
         val staticLimit = kinetic * params.settle.staticFrictionRatio
-        val (new1, new2) = if (mag <= staticLimit || mag <= 1e-12f) {
-            target1 to target2
+        // 不要用 Pair 解构：Kotlin 会把两个 Float 装箱，且这个分支每步、每个接触、
+        // 每次迭代都会执行。JFR 里它曾占全投掷分配压力的近三成。
+        val new1: Float
+        val new2: Float
+        if (mag <= staticLimit || mag <= 1e-12f) {
+            new1 = target1
+            new2 = target2
         } else {
             val scale = kinetic / mag
-            (target1 * scale) to (target2 * scale)
+            new1 = target1 * scale
+            new2 = target2 * scale
         }
 
         val d1 = new1 - c.lambdaT1
         val d2 = new2 - c.lambdaT2
-        if (d1 != 0f || d2 != 0f) applyImpulse(c, c.t1 * d1 + c.t2 * d2, 1f)
+        if (d1 != 0f || d2 != 0f) {
+            // 等价于 applyImpulse(c, c.t1 * d1 + c.t2 * d2, 1f)，但不在热循环里新建 Vec3。
+            applyImpulseXYZ(
+                c,
+                c.t1x * d1 + c.t2x * d2,
+                c.t1y * d1 + c.t2y * d2,
+                c.t1z * d1 + c.t2z * d2,
+            )
+        }
         c.lambdaT1 = new1
         c.lambdaT2 = new2
     }

@@ -1,6 +1,7 @@
 package com.liuyao.demo.trace
 
 import com.liuyao.demo.capture.ShakeStats
+import com.liuyao.demo.application.port.TraceRepository
 import com.liuyao.demo.util.Hash
 import java.io.File
 import java.io.FileNotFoundException
@@ -124,7 +125,11 @@ class TraceStore(
 
     /** 已登记轨迹的完整 SHA-256；文件/清单里没有就返回 null。 */
     override fun sha256Of(id: String): String? = synchronized(lock) {
-        entries().firstOrNull { it.id == id }?.sha256
+        // manifest 只是缓存；审计哈希必须以实际落盘文件为准（清单条目可能过期/被改）。
+        val file = fileOf(id)
+        if (!file.isFile) return@synchronized null
+        val actual = runCatching { Hash.sha256Hex(file.readBytes()) }.getOrNull() ?: return@synchronized null
+        actual.takeIf { it.startsWith(id) }
     }
 
     /** 轨迹文件是否还在。 */
@@ -141,7 +146,10 @@ class TraceStore(
     override fun clear(): Int {
         synchronized(lock) {
             val files = traceFiles()
-            files.forEach { it.delete() }
+            val failed = files.filter { it.isFile && !it.delete() }
+            if (failed.isNotEmpty()) {
+                throw IOException("无法删除轨迹文件：${failed.joinToString { it.name }}")
+            }
             deleteStrayTmp()
             writeManifest(emptyList())
             return files.size
@@ -173,7 +181,7 @@ class TraceStore(
             } catch (_: IOException) {
                 return false
             }
-            return actual == entry.sha256
+            return actual == entry.sha256 && id.length == 16 && actual.startsWith(id)
         }
     }
 
@@ -231,10 +239,13 @@ class TraceStore(
     private fun recover(id: String, file: File): StoredTrace? = try {
         val bytes = file.readBytes()
         val trace = TraceCodec.decode(bytes)
+        val sha = Hash.sha256Hex(bytes)
+        // id 必须是内容哈希前 16 位；名字对不上（复制/改名）的文件不能当合法轨迹恢复。
+        if (id.length != 16 || !sha.startsWith(id)) return null
         StoredTrace(
             id = id,
             file = file.name,
-            sha256 = Hash.sha256Hex(bytes),
+            sha256 = sha,
             t0Ns = trace.t0Ns,
             stats = null,
             solution = null,

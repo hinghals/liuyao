@@ -1,5 +1,6 @@
 package com.liuyao.demo.application
 
+import com.liuyao.demo.application.port.SessionRepository
 import com.liuyao.demo.capture.ShakeStats
 import com.liuyao.demo.physics.Branch
 import com.liuyao.demo.physics.Coin
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
@@ -287,6 +289,85 @@ class CastUseCaseTest {
         assertEquals(0, line.throwIndex)
         assertEquals(traces.list().single().sha256, line.traceSha256, "溯源哈希必须是落盘文件的内容哈希")
         assertEquals(10, line.tauSteps)
+    }
+
+    /** 43p 0–4 爻时两个并发 cast 都可能算完：后写回者的序号已过期，必须拒绝。 */
+    @Test
+    fun `43p 并发投掷不会重复使用同一个投掷序号`() {
+        val barrier = java.util.concurrent.CyclicBarrier(2)
+        val seenIndices = java.util.Collections.synchronizedList(ArrayList<Int>())
+        val simulate: (Trace, Params, Int) -> ThrowResult = { _, _, index ->
+            seenIndices += index
+            barrier.await(2, java.util.concurrent.TimeUnit.SECONDS)
+            result(7)
+        }
+        val useCase = CastUseCase(traces, SessionStore(tmp), Params(), simulate)
+        val outcomes = java.util.Collections.synchronizedList(ArrayList<CastOutcome>())
+        val a = saveTrace(200L)
+        val b = saveTrace(201L)
+        val t1 = Thread { outcomes += useCase.cast(a) }
+        val t2 = Thread { outcomes += useCase.cast(b) }
+        t1.start()
+        t2.start()
+        t1.join(5_000)
+        t2.join(5_000)
+
+        assertEquals(listOf(0, 0), seenIndices.sorted(), "两条路径都从空会话的序号 0 开始模拟")
+        assertEquals(1, outcomes.count { it is CastOutcome.Cast }, "只能有一条成为第 1 爻：$outcomes")
+        assertEquals(1, outcomes.count { it is CastOutcome.Rejected }, "过期序号必须被拒绝：$outcomes")
+        assertEquals(1, useCase.session.lines.size)
+        assertEquals(0, useCase.session.lines.single().throwIndex)
+        assertEquals(1, SessionStore(tmp).load().lines.size)
+    }
+
+    /** 43q 重开写盘失败不能假装成功：内存和磁盘都必须还是旧卦。 */
+    @Test
+    fun `43q 重开落盘失败时保持旧会话`() {
+        val real = SessionStore(tmp)
+        var fail = false
+        val sessions = object : SessionRepository {
+            override fun load(params: Params): Session = real.load(params)
+            override fun save(session: Session) {
+                if (fail) throw java.io.IOException("磁盘已满")
+                real.save(session)
+            }
+            override fun loadPending(): String? = real.loadPending()
+        }
+        val useCase = CastUseCase(traces, sessions, Params(), fake(9))
+        useCase.cast(saveTrace(210L))
+        fail = true
+
+        assertThrows<java.io.IOException> { useCase.reset() }
+
+        assertEquals(1, useCase.session.lines.size, "失败后内存会话不能被清空")
+        assertEquals(1, real.load().lines.size, "磁盘上的旧会话也必须保留")
+        assertEquals(listOf("老阳"), useCase.session.lineLabels())
+    }
+
+    @Test
+    fun `43r ViewModel 销毁后在途投掷与晚到 pending 都不能写会话`() {
+        val id = saveTrace(220L)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val slow = CastUseCase(traces, SessionStore(tmp), Params()) { _, _, _ ->
+            entered.countDown()
+            release.await()
+            result(7)
+        }
+        var outcome: CastOutcome? = null
+        val worker = Thread { outcome = slow.cast(id) }
+        worker.start()
+        assertTrue(entered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+
+        slow.cancelPendingWrites()
+        assertFalse(slow.noteSaved(id), "已销毁的用例不能再把 pending 写回磁盘")
+        release.countDown()
+        worker.join(5_000)
+
+        assertTrue(outcome is CastOutcome.Rejected, "在途投掷必须作废：$outcome")
+        assertTrue(slow.session.lines.isEmpty())
+        assertTrue(SessionStore(tmp).load().lines.isEmpty())
+        assertNull(SessionStore(tmp).loadPending())
     }
 
     // ---------------------------------------------------------------- 夹具

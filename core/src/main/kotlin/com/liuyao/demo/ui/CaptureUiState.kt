@@ -64,6 +64,10 @@ data class CaptureUiState(
     val summary: TraceRow? = null,
     /** 已投出的六爻，每项是 `少阳` / `老阳` / `少阴` / `老阴`。 */
     val lines: List<String> = emptyList(),
+    /** 用户在首页填写的所占之事。 */
+    val topic: String = "",
+    /** 排盘页卦辞下方的备注。 */
+    val note: String = "",
     /** 最近一次传感器读数，铜钱动画跟着它动。 */
     val motion: MotionReadout = MotionReadout(),
     /** 整卦是否因"立着"被作废。 */
@@ -93,15 +97,18 @@ data class CaptureUiState(
      * 传感器是否已经开始供数。
      *
      * 首次注册后，传感器 hub 要几秒才真正开始投递样本（真机实测 5.9 秒）。
-     * 没好之前必须禁用"开始摇卦"，否则用户会以为摇不动。
+ * 没好之前必须禁用“首请”，否则用户会以为摇不动。
      */
     val sensorReady: Boolean = false,
 ) {
     /**
      * 固定优先级归约。Composable 只读它，不再自己组合 phase/布尔。
      *
-     * 顺序：重开 > 提交 > 求解 > 待投 > 错误 > 六爻满 > 传感器未就绪 >
-     * 等待摇动 > 录制 > 落定 > 空闲。
+     * 顺序：重开 > 提交 > 求解 > 待投 > 错误 > 六爻满 > 等待摇动 > 录制 > 落定 >
+     * 传感器未就绪 > 空闲。
+     *
+     * 传感器断流不能把进行中的摇动改写成 WaitingForSensor：那会让忙碌保护、
+     * 返回键拦截与“重开”按钮误判为空闲，从而在录制/落定时打断正在进行的投掷。
      */
     val status: CaptureStatus
         get() = when {
@@ -111,10 +118,10 @@ data class CaptureUiState(
             pendingCast -> CaptureStatus.PendingCast
             error != null -> CaptureStatus.Error(error)
             complete -> CaptureStatus.Complete
-            !sensorReady -> CaptureStatus.WaitingForSensor
             phase == CapturePhase.RECORDING && waitingForMotion -> CaptureStatus.WaitingForMotion
             phase == CapturePhase.RECORDING -> CaptureStatus.Recording(elapsedUs)
             phase == CapturePhase.TAIL -> CaptureStatus.Settling(elapsedUs)
+            !sensorReady -> CaptureStatus.WaitingForSensor
             else -> CaptureStatus.Idle
         }
 }

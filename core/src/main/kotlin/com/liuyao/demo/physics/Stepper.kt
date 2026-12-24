@@ -28,7 +28,9 @@ internal class Stepper(
     var allowSleep: Boolean = true
 
     /** 上一步各币是否贴着墙（边沿检测用）。 */
-    private var wasTouching = BooleanArray(state.coins.size)
+    private val wasTouching = BooleanArray(state.coins.size)
+    private val touching = BooleanArray(state.coins.size)
+    private val inContact = BooleanArray(state.coins.size)
 
     /** 本步"刚刚撞上墙"的强度（接近速度，m/s）；没有撞击就是 0。 */
     var lastImpactSpeed: Float = 0f
@@ -40,6 +42,7 @@ internal class Stepper(
     val coinContacts: Long get() = generator.coinContacts
     private val solver = ImpulseSolver(params)
     private val integrator = Integrator(params)
+    private val rollAxis = V3M()
 
     /** 接触对象池：每步复用，避免每步 new 一批 [Contact]。 */
     private val contacts = ContactPool()
@@ -89,20 +92,42 @@ internal class Stepper(
         val m = motion.at(stepIndex++)
 
         // 1) 比力 + 四项惯性力（§5.3b）。容器系里算，不积分容器位姿。
-        val gEff = -m.f
+        val gx = -m.fx
+        val gy = -m.fy
+        val gz = -m.fz
+        val ox = m.omegaX
+        val oy = m.omegaY
+        val oz = m.omegaZ
+        val dox = m.dOmegaX
+        val doy = m.dOmegaY
+        val doz = m.dOmegaZ
+        val origin = params.geometry.boxOrigin
         for (coin in state.coins) {
-            val x = params.geometry.boxOrigin + coin.p
-            val euler = -(m.dOmega cross x) // −Ω̇×x
-            val centrifugal = -(m.omega cross (m.omega cross x)) // −Ω×(Ω×x)
-            val coriolis = (m.omega cross coin.v) * -2f // −2Ω×v
-            coin.v += (gEff + euler + centrifugal + coriolis) * dt
+            val xx = origin.x + coin.p.x
+            val xy = origin.y + coin.p.y
+            val xz = origin.z + coin.p.z
+            val eulerX = -(doy * xz - doz * xy) // −Ω̇×x
+            val eulerY = -(doz * xx - dox * xz)
+            val eulerZ = -(dox * xy - doy * xx)
+            val inX = oy * xz - oz * xy
+            val inY = oz * xx - ox * xz
+            val inZ = ox * xy - oy * xx
+            val centrifugalX = -(oy * inZ - oz * inY) // −Ω×(Ω×x)
+            val centrifugalY = -(oz * inX - ox * inZ)
+            val centrifugalZ = -(ox * inY - oy * inX)
+            val coriolisX = (oy * coin.vz - oz * coin.vy) * -2f // −2Ω×v
+            val coriolisY = (oz * coin.vx - ox * coin.vz) * -2f
+            val coriolisZ = (ox * coin.vy - oy * coin.vx) * -2f
+            coin.vx += (((gx + eulerX) + centrifugalX) + coriolisX) * dt
+            coin.vy += (((gy + eulerY) + centrifugalY) + coriolisY) * dt
+            coin.vz += (((gz + eulerZ) + centrifugalZ) + coriolisZ) * dt
         }
 
         // 2) 接触生成（顺序固定，写进池子）
         generator.generate(state, contacts)
 
         // 2b) 本步哪些币真的贴着墙（gap≤0）。用上一帧比较，找出"刚刚撞上"的时刻。
-        val touching = BooleanArray(state.coins.size)
+        touching.fill(false)
         for (i in 0 until contacts.size) {
             val c = contacts[i]
             // 推测式接触会在穿透前就把币拦住，所以要按"进入接触裕度"来判，不能等 gap ≤ 0
@@ -111,7 +136,7 @@ internal class Stepper(
         }
 
         // 2c) 本步**有接触**的币（墙与币币都算）——滚动阻力只作用在这些币上。
-        val inContact = BooleanArray(state.coins.size)
+        inContact.fill(false)
         for (i in 0 until contacts.size) {
             val c = contacts[i]
             if (c.gap > params.solver.margin) continue
@@ -134,14 +159,20 @@ internal class Stepper(
         for (k in state.coins.indices) {
             if (!inContact[k]) continue
             val coin = state.coins[k]
-            val axis = rotate(coin.q, Vec3(0f, 0f, 1f))
-            val w = coin.w
-            val along = w dot axis
-            val perp = w - axis * along
-            val pl = perp.length()
+            rollAxis.setRotate(coin.q, 0f, 0f, 1f)
+            val ax = rollAxis.x
+            val ay = rollAxis.y
+            val az = rollAxis.z
+            val along = coin.wx * ax + coin.wy * ay + coin.wz * az
+            val px = coin.wx - ax * along
+            val py = coin.wy - ay * along
+            val pz = coin.wz - az * along
+            val pl = kotlin.math.sqrt(px * px + py * py + pz * pz)
             if (pl <= 1e-7f) continue
             val scale = if (pl <= rollStep) 0f else (pl - rollStep) / pl
-            coin.w = axis * along + perp * scale
+            coin.wx = ax * along + px * scale
+            coin.wy = ay * along + py * scale
+            coin.wz = az * along + pz * scale
         }
 
 
@@ -223,7 +254,7 @@ internal class Stepper(
             if (k < 0 || !touching[k] || wasTouching[k]) continue
             if (c.approach > impact) impact = c.approach
         }
-        wasTouching = touching
+        System.arraycopy(touching, 0, wasTouching, 0, touching.size)
         lastImpactSpeed = impact
 
         // 4) 积分

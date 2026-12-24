@@ -50,4 +50,23 @@ class CaptureStatusTest {
             busy.copy(committing = false, solving = false, pendingCast = false, complete = false).status,
         )
     }
+
+    @Test
+    fun `61c 传感器断流不会把进行中的录制伪装成等待传感器`() {
+        val waiting = base.copy(
+            sensorReady = false,
+            phase = CapturePhase.RECORDING,
+            waitingForMotion = true,
+        )
+        assertEquals(CaptureStatus.WaitingForMotion, waiting.status)
+        assertEquals(
+            CaptureStatus.Recording(1200),
+            waiting.copy(waitingForMotion = false, elapsedUs = 1200).status,
+        )
+        assertEquals(
+            CaptureStatus.Settling(3400),
+            waiting.copy(waitingForMotion = false, phase = CapturePhase.TAIL, elapsedUs = 3400).status,
+        )
+        assertEquals(CaptureStatus.WaitingForSensor, base.copy(sensorReady = false).status)
+    }
 }

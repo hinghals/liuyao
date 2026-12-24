@@ -331,6 +331,70 @@ class CaptureControllerTest {
         assertEquals(1, store.list().size)
     }
 
+    @Test
+    fun `64 持续摇动到六十秒上限也会进入收尾而不是无限录制`() {
+        val c = controller()
+        c.start()
+        var us = 0
+        repeat(24_020) {
+            source.push(accel(us, g = 25f))
+            source.push(gyro(us, w = 6f))
+            us += 2_500
+        }
+
+        assertEquals(CapturePhase.IDLE, c.state.phase)
+        assertEquals(1, store.list().size, "到 60 s 上限的已录轨迹必须被收尾提交")
+    }
+
+    @Test
+    fun `65 录制中断流可放弃本次并重新开始`() {
+        val c = controller()
+        c.start()
+        var us = 0
+        repeat(140) {
+            source.push(accel(us, g = 25f))
+            source.push(gyro(us, w = 6f))
+            us += 2_500
+        }
+        assertEquals(CapturePhase.RECORDING, c.state.phase)
+        assertFalse(c.state.waitingForMotion)
+
+        c.abortStalledRecording("传感器断流，本次摇动已取消")
+
+        assertEquals(CapturePhase.IDLE, c.state.phase)
+        assertEquals("传感器断流，本次摇动已取消", c.state.error)
+        assertTrue(store.list().isEmpty(), "未完成的采集不能落盘")
+        c.start()
+        assertEquals(CapturePhase.RECORDING, c.state.phase)
+        assertTrue(c.state.waitingForMotion)
+        assertNull(c.state.error)
+    }
+
+    @Test
+    fun `66 断流兜底落盘的轨迹与判停快照是同一份`() {
+        var judged: Trace? = null
+        val c = controller(settle = SettleChecker { judged = it; false })
+        c.start()
+        var us = 0
+        repeat(140) {
+            source.push(accel(us, g = 25f))
+            source.push(gyro(us, w = 6f))
+            us += 2_500
+        }
+        repeat(400) {
+            source.push(accel(us))
+            source.push(gyro(us, w = 0f))
+            us += 2_500
+        }
+        assertEquals(CapturePhase.TAIL, c.state.phase)
+        assertNotNull(judged)
+
+        c.forceFinish()
+
+        val saved = store.list().single()
+        assertEquals(judged, store.load(saved.id), "兜底不能把判停快照之后多出的尾样本夹带进最终轨迹")
+    }
+
     // ---------------------------------------------------------------- 夹具
 
     /** 手动驱动的提交线程：验证"主线程只切状态，重活在后台" */

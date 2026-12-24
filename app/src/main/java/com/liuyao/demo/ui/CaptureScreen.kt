@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.liuyao.demo.application.CoinPose
 import com.liuyao.demo.application.CoinSeat
 import com.liuyao.demo.ui.theme.LiuYaoColors
@@ -59,6 +60,12 @@ fun CaptureScreen(
     onStart: () -> Unit,
     onResetSession: () -> Unit,
     modifier: Modifier = Modifier,
+    readingError: String? = null,
+    onManualEntry: () -> Unit = {},
+    onTopicChange: (String) -> Unit = {},
+    onChart: () -> Unit = {},
+    showResultOverlay: Boolean = true,
+    onShowResult: () -> Unit = {},
     canStart: Boolean = true,
     seats: List<CoinSeat> = emptyList(),
     poses: () -> List<CoinPose> = { emptyList() },
@@ -72,6 +79,7 @@ fun CaptureScreen(
         status is CaptureStatus.Solving
 
     var showResetDialog by remember { mutableStateOf(false) }
+    var showTopicDialog by remember { mutableStateOf(false) }
 
     Box(modifier.fillMaxSize()) {
         AmbientBackground()
@@ -110,12 +118,16 @@ fun CaptureScreen(
             Spacer(Modifier.height(LiuYaoDimens.Space12))
 
             val copy = statusCopy(status)
-            Text(
-                text = copy.first,
-                style = MaterialTheme.typography.headlineSmall,
-                color = LiuYaoColors.Moon,
-                textAlign = TextAlign.Center,
-            )
+            if (status is CaptureStatus.Idle) {
+                TopicPrompt(topic = state.topic, onClick = { showTopicDialog = true }, widthFraction = 0.9f)
+            } else {
+                Text(
+                    text = copy.first,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = LiuYaoColors.Moon,
+                    textAlign = TextAlign.Center,
+                )
+            }
             Spacer(Modifier.height(LiuYaoDimens.Space8))
             Text(
                 text = copy.second,
@@ -142,37 +154,53 @@ fun CaptureScreen(
                     textAlign = TextAlign.Center,
                 )
             }
+            if (readingError != null && status !is CaptureStatus.Error) {
+                Spacer(Modifier.height(LiuYaoDimens.Space8))
+                Text(
+                    readingError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LiuYaoColors.Cinnabar,
+                    textAlign = TextAlign.Center,
+                )
+            }
 
             Spacer(Modifier.height(LiuYaoDimens.Space24))
+            val resultHidden = status is CaptureStatus.Complete && !showResultOverlay
             SealButton(
-                text = buttonText(status, canStart),
-                enabled = canStart && (status is CaptureStatus.Idle || status is CaptureStatus.Error),
-                onClick = onStart,
+                text = if (resultHidden) "查看卦成" else buttonText(status, canStart, state.lines.size),
+                enabled = resultHidden || (canStart && (status is CaptureStatus.Idle || status is CaptureStatus.Error)),
+                onClick = if (resultHidden) onShowResult else onStart,
             )
             Spacer(Modifier.height(LiuYaoDimens.Space8))
 
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                TextButton(
+                val resetEnabled = status !is CaptureStatus.Recording &&
+                    status !is CaptureStatus.Settling &&
+                    status !is CaptureStatus.Committing &&
+                    status !is CaptureStatus.Solving &&
+                    status !is CaptureStatus.Resetting
+                CaptureFooterAction(
+                    text = "重开",
+                    enabled = resetEnabled,
+                    color = if (state.lines.isNotEmpty()) LiuYaoColors.GoldLight else LiuYaoColors.Muted,
                     onClick = {
                         if (state.lines.isEmpty()) onResetSession() else showResetDialog = true
                     },
-                    enabled = status !is CaptureStatus.Recording &&
-                        status !is CaptureStatus.Settling &&
-                        status !is CaptureStatus.Committing &&
-                        status !is CaptureStatus.Solving &&
-                        status !is CaptureStatus.Resetting,
-                ) {
-                    Text("重开", style = MaterialTheme.typography.bodySmall, color = LiuYaoColors.Muted)
-                }
-                Text(
-                    text = "已录 ${state.lines.size} / 6",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LiuYaoColors.Muted,
                 )
+                val manualEnabled = status is CaptureStatus.Idle ||
+                    status is CaptureStatus.WaitingForSensor ||
+                    status is CaptureStatus.Error
+                CaptureFooterAction(
+                    text = "手动指定",
+                    enabled = manualEnabled,
+                    color = LiuYaoColors.GoldLight,
+                    onClick = onManualEntry,
+                )
+                CaptureRecordedCount(state.lines.size)
             }
             Spacer(Modifier.height(LiuYaoDimens.Space4))
         }
@@ -187,13 +215,27 @@ fun CaptureScreen(
             )
         }
 
+        if (showTopicDialog) {
+            TopicInputDialog(
+                initialTopic = state.topic,
+                onDismiss = { showTopicDialog = false },
+                onConfirm = {
+                    onTopicChange(it)
+                    showTopicDialog = false
+                },
+            )
+        }
+
         AnimatedVisibility(
-            visible = status is CaptureStatus.Complete,
+            visible = status is CaptureStatus.Complete && showResultOverlay,
             enter = fadeIn(tween(260)) + slideInVertically(tween(520)) { it / 8 },
             exit = fadeOut(tween(200)) + slideOutVertically(tween(240)) { it / 10 },
         ) {
             ResultOverlay(
                 lines = state.lines,
+                topic = state.topic,
+                onTopicChange = onTopicChange,
+                onChart = onChart,
                 onReset = onResetSession,
             )
         }
@@ -209,13 +251,28 @@ private fun TopBar(status: CaptureStatus) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                // 正式品牌字：请大、卦小；请用暖金，先看见敬意，再看见卦。
+                Text(
+                    "请",
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontSize = 38.sp,
+                        lineHeight = 42.sp,
+                        letterSpacing = 0.sp,
+                    ),
+                    color = LiuYaoColors.GoldLight,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                Spacer(Modifier.width(2.dp))
+                Text(
+                    "卦",
+                    style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 2.sp),
+                    color = LiuYaoColors.Moon,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
             Text(
-                "六爻",
-                style = MaterialTheme.typography.headlineSmall,
-                color = LiuYaoColors.Moon,
-            )
-            Text(
-                "月 下 问 爻",
+                "以 敬 请 之",
                 style = MaterialTheme.typography.labelSmall,
                 color = LiuYaoColors.Mist,
             )
@@ -269,7 +326,7 @@ private fun ResetDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
             Text("重开一卦？", style = MaterialTheme.typography.titleLarge, color = LiuYaoColors.Moon)
             Spacer(Modifier.height(8.dp))
             Text(
-                "当前六爻与轨迹会被清空，无法恢复。",
+                "当前卦爻、所问与轨迹会被清空，无法恢复。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = LiuYaoColors.Mist,
             )
@@ -292,15 +349,15 @@ private fun statusCopy(status: CaptureStatus): Pair<String, String> = when (stat
     is CaptureStatus.Recording -> "正在听卦" to "松手前，保持摇动"
     is CaptureStatus.Settling -> "铜钱落定中" to "等它自己停下来"
     is CaptureStatus.Committing -> "正在收卦" to "把这一爻记下来"
-    is CaptureStatus.Solving -> "正在解这一次" to "六爻会一条一条亮起"
+    is CaptureStatus.Solving -> "正在解这一次" to "卦爻会一条一条亮起"
     is CaptureStatus.PendingCast -> "正在提交上一爻" to "请稍候"
     is CaptureStatus.Resetting -> "正在重开" to "把上一卦收好"
-    is CaptureStatus.Complete -> "卦成" to "六爻已定 · 心有所问"
+    is CaptureStatus.Complete -> "卦成" to "请已落定 · 心有所问"
     is CaptureStatus.Error -> "这一投没成" to (status.message)
-    is CaptureStatus.Idle -> "凝神，静候一卦" to "轻摇手机，听铜钱落定"
+    is CaptureStatus.Idle -> "凝神，输入所问之事" to "轻摇手机，听铜钱落定"
 }
 
-private fun buttonText(status: CaptureStatus, canStart: Boolean): String = when (status) {
+private fun buttonText(status: CaptureStatus, canStart: Boolean, recorded: Int): String = when (status) {
     is CaptureStatus.WaitingForSensor -> "正在唤醒传感器…"
     is CaptureStatus.WaitingForMotion -> "等待摇动…"
     is CaptureStatus.Recording -> "凝神，勿动"
@@ -311,5 +368,10 @@ private fun buttonText(status: CaptureStatus, canStart: Boolean): String = when 
     is CaptureStatus.Resetting -> "正在重开…"
     is CaptureStatus.Complete -> "卦已成 · 点重开"
     is CaptureStatus.Error -> if (canStart) "重新开始" else "出错了"
-    is CaptureStatus.Idle -> if (canStart) "开始摇卦" else "暂时不能开始"
+    is CaptureStatus.Idle -> if (canStart) startButtonLabel(recorded) else "暂时不能开始"
 }
+
+private val invokeLabels = arrayOf("首请", "再请", "三请", "四请", "五请", "末请")
+
+/** 首投为“首请”；录有 n 爻后，下一次依次为再请、三请、四请、五请、末请。 */
+private fun startButtonLabel(recorded: Int): String = invokeLabels[recorded.coerceIn(0, 5)]

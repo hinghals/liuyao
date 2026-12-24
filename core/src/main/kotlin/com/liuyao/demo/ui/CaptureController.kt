@@ -5,9 +5,9 @@ import com.liuyao.demo.capture.Sample
 import com.liuyao.demo.capture.SensorRecorder
 import com.liuyao.demo.capture.ShakeArm
 import com.liuyao.demo.capture.SensorSource
+import com.liuyao.demo.application.port.TraceRepository
 import com.liuyao.demo.solver.Solver
 import com.liuyao.demo.trace.Trace
-import com.liuyao.demo.trace.TraceRepository
 import com.liuyao.demo.util.TimeSource
 
 /** "三个铜钱都静止了吗"——由物理核回答（APP 里用 [com.liuyao.demo.application.settleChecker]）。 */
@@ -15,19 +15,7 @@ fun interface SettleChecker {
     fun settled(trace: Trace): Boolean
 }
 
-/**
- * 一屏的全部逻辑：**点一下开始 → 等数据 → 摇动 → 检测静止 → 等物理判定停稳 → 记录**。
- *
- * 与 v0.1 的"按住/松手"相比，两个语义变了：
- * 1. **松手不再是用户动作**：没人按着等松手，改成"传感器安静下来"（连续 [quietMs] 毫秒
- *    比力接近 1g、角速度接近 0）就当摇动结束，之后录的是尾巴；
- * 2. **尾巴长度不固定**：每 [pollMs] 毫秒问一次物理核"铜钱停了吗"，停了立刻收尾；
- *    一直不停（或物理核没配）就等满 [settleCapMs] 再收。
- *
- * 点完还没开始摇也没关系：没有数据就一直等，第一条样本才代表"开始"。
- *
- * 不 import 任何 `android.*`，所以能在 `:core` 的 JVM 测试里跑。
- */
+/** 采集逻辑：开始 → 等运动 → 录制 → 判静 → 停稳判定 → 落盘；不依赖 Android。 */
 class CaptureController(
     private val source: SensorSource,
     private val store: TraceRepository,
@@ -192,6 +180,8 @@ class CaptureController(
                 recorder.start(startedAtNs)
                 arm.reset()
                 tentative = true
+                // 试录也从第一运动样本开始：在线模型与 SensorRecorder 同时起源，复用全部防抖期样本。
+                onRecordingStarted?.invoke(startedAtNs)
             }
 
             val candUs = ((sample.timestampNs - firstTsNs) / 1_000L).toInt()
@@ -202,7 +192,6 @@ class CaptureController(
                     recordingBegan = true
                     seenMotion = true
                     machine.armed()
-                    onRecordingStarted?.invoke(startedAtNs)
                     state = state.copy(motion = readout)
                     syncPhase()
                 }
@@ -220,8 +209,7 @@ class CaptureController(
 
                 ShakeArm.Verdict.CONTINUE -> {
                     // 观察期：样本照存（铜钱也跟着动），但还不算正式投掷
-                    recorder.onSample(sample)
-                    onSampleTap?.invoke(sample)
+                    if (recorder.onSample(sample)) onSampleTap?.invoke(sample)
                     state = state.copy(motion = readout)
                     syncPhase()
                     return
@@ -232,8 +220,7 @@ class CaptureController(
         val us = ((sample.timestampNs - firstTsNs) / 1_000L).toInt()
         lastUs = us
 
-        recorder.onSample(sample)
-        onSampleTap?.invoke(sample)
+        if (recorder.onSample(sample)) onSampleTap?.invoke(sample)
 
         // 把最新读数带给界面（铜钱动画用它）
         state = state.copy(motion = MotionMath.readout(sample, state.motion))
@@ -254,19 +241,16 @@ class CaptureController(
             com.liuyao.demo.capture.StreamKind.GYRO -> gyroQuiet = quiet
         }
 
-        // 没见过运动就一直在等：用户可能点了以后还没开始摇
         if (accelQuiet && gyroQuiet && seenMotion) {
             if (quietSinceUs < 0) quietSinceUs = us
-            if (us - quietSinceUs >= quietUs) {
-                recorder.stop() // 摇动结束：尾巴从这一刻算
-                releaseUs = us
-                machine.quiet(us)
-                state = state.copy(elapsedUs = us)
-                syncPhase()
-            }
         } else {
             quietSinceUs = -1
             if (!quiet) seenMotion = true
+        }
+        val quietElapsed = us >= MAX_RECORD_US || (accelQuiet && gyroQuiet && seenMotion && us - quietSinceUs >= quietUs)
+        if (quietElapsed) {
+            recorder.stop(); releaseUs = us; machine.quiet(us)
+            state = state.copy(elapsedUs = us); syncPhase()
         }
         state = state.copy(elapsedUs = us)
         syncPhase()
@@ -299,7 +283,7 @@ class CaptureController(
     /** 兜底收尾：样本断流时由外部定时器调用（传感器死了也要能落盘）。 */
     fun forceFinish() {
         if (committing) return
-        if (machine.state is CaptureMachineState.Settling) finalize(recorder.snapshot())
+        if (machine.state is CaptureMachineState.Settling) finalize(settleSnapshot ?: recorder.snapshot())
     }
 
     /**
@@ -313,6 +297,19 @@ class CaptureController(
     /** 丢弃当前摘要卡片（重开一卦时用）。 */
     fun clearSummary() {
         if (state.summary != null) state = state.copy(summary = null)
+    }
+
+    /** 等待/录制中传感器持续断流：丢弃未完成的本次采集，回到可重试的 Idle 并显示原因。 */
+    fun abortStalledRecording(message: String) {
+        val phase = machine.state
+        if (phase != CaptureMachineState.WaitingForMotion && phase !is CaptureMachineState.Recording) return
+        recorder.abandon()
+        tentative = false
+        recordingBegan = false
+        seenMotion = false
+        settleSnapshot = null
+        machine.reset()
+        state = CaptureUiState(phase = CapturePhase.IDLE, rows = state.rows, error = message)
     }
 
     /** 采集器退出时调用（Activity 销毁）：停传感器并回到 IDLE，绝不半途落盘。 */
@@ -396,5 +393,8 @@ class CaptureController(
 
         /** 摇动结束后最多等多久：只是防死锁的兜底（物理里已经不再封顶）。 */
         const val SETTLE_CAP_US = 180_000_000
+
+        /** 单次摇动最多录 60 s（从第一运动样本起）；到点进入收尾，对齐 README 的 60 s 上限。 */
+        const val MAX_RECORD_US = 60_000_000
     }
 }

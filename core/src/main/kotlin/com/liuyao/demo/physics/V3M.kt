@@ -18,24 +18,33 @@ internal class V3M(
 
     fun set(v: Vec3): V3M = set(v.x, v.y, v.z)
 
-    /** 复刻 `rotate(q, v)`：`t = u × (v·2)`，`v + t·q.w + (u × t)`。 */
+    /** 逐表达式复刻 `rotate(q, v)`：`t = (u × v)·2`，`v + t·q.w + (u × t)`。 */
     fun setRotate(q: Quat, vx: Float, vy: Float, vz: Float): V3M {
-        val ux = q.x
-        val uy = q.y
-        val uz = q.z
-        val v2x = vx * 2f
-        val v2y = vy * 2f
-        val v2z = vz * 2f
-        val tx = uy * v2z - uz * v2y
-        val ty = uz * v2x - ux * v2z
-        val tz = ux * v2y - uy * v2x
+        val tx = (q.y * vz - q.z * vy) * 2f
+        val ty = (q.z * vx - q.x * vz) * 2f
+        val tz = (q.x * vy - q.y * vx) * 2f
         val bx = vx + tx * q.w
         val by = vy + ty * q.w
         val bz = vz + tz * q.w
-        val cx = uy * tz - uz * ty
-        val cy = uz * tx - ux * tz
-        val cz = ux * ty - uy * tx
+        val cx = q.y * tz - q.z * ty
+        val cy = q.z * tx - q.x * tz
+        val cz = q.x * ty - q.y * tx
         return set(bx + cx, by + cy, bz + cz)
+    }
+
+    /** 逐表达式复刻 `rotateInv(q, v)`，使用 q 的共轭，不构造临时 Quat。 */
+    fun setRotateInv(q: Quat, vx: Float, vy: Float, vz: Float): V3M {
+        val ux = -q.x
+        val uy = -q.y
+        val uz = -q.z
+        val tx = (uy * vz - uz * vy) * 2f
+        val ty = (uz * vx - ux * vz) * 2f
+        val tz = (ux * vy - uy * vx) * 2f
+        return set(
+            (vx + tx * q.w) + (uy * tz - uz * ty),
+            (vy + ty * q.w) + (uz * tx - ux * tz),
+            (vz + tz * q.w) + (ux * ty - uy * tx),
+        )
     }
 
     fun setCross(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float): V3M =

@@ -30,20 +30,31 @@ import java.util.concurrent.atomic.AtomicBoolean
 class LiveRunner(private val params: Params) {
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-    private val queue = LinkedBlockingQueue<Sample>()
-    private val pending = ArrayList<Sample>()
+    /**
+     * 样本与“收尾”命令走同一个 FIFO，由唯一消费线程按到达顺序执行：
+     * 收尾必须发生在它之前的所有样本都已喂完、而之后的尾巴样本尚未推进之间，
+     * 否则在线结果会随调度少喂前缀/多推尾巴，和离线逐位不一致。
+     */
+    private sealed interface Command
+    private data class SampleCommand(val sample: Sample, val generation: Int) : Command
+    private data class SettleCommand(val trace: Trace, val generation: Int) : Command
+
+    private val queue = LinkedBlockingQueue<Command>()
+    private val pending = ArrayList<SampleCommand>()
     private val lock = Any()
 
     private var live: LiveThrow? = null
     private var firstTsNs = -1L
+    @Volatile
+    private var generation = 0
 
     @Volatile
     private var settled = false
+    @Volatile
+    private var settleRequested = false
 
     @Volatile
     private var result: ThrowResult? = null
-
-    private val settleStarted = AtomicBoolean(false)
 
     /** close 之后不再接样本；用一个哨兵把阻塞在 `queue.take()` 的消费者叫醒。 */
     private val closed = AtomicBoolean(false)
@@ -57,17 +68,22 @@ class LiveRunner(private val params: Params) {
         scope.launch {
             try {
                 while (true) {
-                    val sample = queue.take()
+                    val command = queue.take()
                     if (closed.get()) break
-                    synchronized(lock) {
-                        val model = live
-                        if (model == null) {
-                            pending += sample
-                        } else {
-                            feed(model, sample)
-                            model.advance()
-                            publish(model)
+                    when (command) {
+                        is SampleCommand -> synchronized(lock) {
+                            if (command.generation != generation) return@synchronized
+                            val model = live
+                            if (model == null) {
+                                pending += command
+                            } else {
+                                feed(model, command.sample)
+                                // 两个传感器流交替到达：样本已喂但时间还没跨过一个物理步时，
+                                // 铜钱姿态完全没变，不投影、不分配新的 List，也不发布给 UI 线程。
+                                if (model.advance() > 0) publish(model)
+                            }
                         }
+                        is SettleCommand -> settle(command)
                     }
                 }
             } catch (t: Throwable) {
@@ -81,13 +97,14 @@ class LiveRunner(private val params: Params) {
     fun reset(t0Ns: Long, throwIndex: Int) {
         if (closed.get()) return
         synchronized(lock) {
+            generation++
             firstTsNs = -1L
             settled = false
+            settleRequested = false
             result = null
-            settleStarted.set(false)
             val model = LiveThrow(PhysicsApi.seedOf(t0Ns, throwIndex), params)
             live = model
-            pending.forEach { feed(model, it) }
+            pending.forEach { if (it.generation == generation) feed(model, it.sample) }
             pending.clear()
             model.advance()
             publish(model)
@@ -95,35 +112,47 @@ class LiveRunner(private val params: Params) {
     }
 
     fun offer(sample: Sample) {
-        if (!closed.get()) queue.offer(sample)
+        if (!closed.get()) queue.offer(SampleCommand(sample, generation))
     }
 
     /**
      * 判停：第一次被问时，在后台把收尾跑完（最多 `maxSteps` 步），之后读结果。
      */
     val settleChecker: SettleChecker = SettleChecker { trace: Trace ->
-        if (settleStarted.compareAndSet(false, true)) {
-            val model = synchronized(lock) { live }
-            if (model == null) {
-                settled = true
-            } else {
-                scope.launch {
-                    try {
-                        model.release(trace.shakeEndUs)
-                        // 在线路径也必须把输入轨迹的指纹带进结果，否则 ThrowResult 的
-                        // 溯源字段在"边摇边算"时永远是空的，和离线回放对不上。
-                        val r = model.settle(PhysicsApi.fingerprint(trace))
-                        result = r
-                        settled = true
-                        android.util.Log.d("Liuyao", "live settle tau=${r.tauSteps} branches=${r.branches}")
-                    } catch (t: Throwable) {
-                        android.util.Log.e("Liuyao", "live settle failed", t)
-                        settled = true // 别把界面卡死在"等落定"
-                    }
-                }
-            }
+        if (!settleRequested) {
+            settleRequested = true
+            queue.offer(SettleCommand(trace, generation))
         }
         settled
+    }
+
+    /** 只有消费线程会调用：此时此前所有样本都已喂完，之后的样本会被 released 挡掉。 */
+    private fun settle(command: SettleCommand) {
+        val model = synchronized(lock) {
+            if (command.generation != generation) return
+            live
+        }
+        if (model == null) {
+            if (command.generation == generation) settled = true
+            return
+        }
+        try {
+            model.release(command.trace.shakeEndUs)
+            // 在线路径也必须把输入轨迹的指纹带进结果，否则溯源字段和离线回放对不上。
+            val r = model.settle(PhysicsApi.fingerprint(command.trace))
+            synchronized(lock) {
+                if (command.generation == generation && live === model) {
+                    result = r
+                    settled = true
+                }
+            }
+            android.util.Log.d("Liuyao", "live settle tau=${r.tauSteps} branches=${r.branches}")
+        } catch (t: Throwable) {
+            android.util.Log.e("Liuyao", "live settle failed", t)
+            synchronized(lock) {
+                if (command.generation == generation) settled = true
+            }
+        }
     }
 
     /** 取走最重撞击（m/s），给触感用；没有就返回 0。 */
@@ -142,7 +171,7 @@ class LiveRunner(private val params: Params) {
         // queue.take() 是阻塞调用，不是挂起点；只 cancel scope 唤不醒它。
         // 先清空再投一个哨兵，消费者醒来看到 closed 就退出。
         queue.clear()
-        queue.offer(Sample(StreamKind.ACCEL, 0L, 0f, 0f, 0f))
+        queue.offer(SampleCommand(Sample(StreamKind.ACCEL, 0L, 0f, 0f, 0f), generation))
         scope.cancel()
         synchronized(lock) {
             live = null

@@ -41,16 +41,22 @@ fun YaoProgress(
 ) {
     val rowH = if (compact) 18.dp else 22.dp
     val width = if (compact) 180.dp else 210.dp
-    Canvas(modifier.height(rowH * 6).widthIn(width)) {        val gap = size.height / 6f
+    Canvas(modifier.height(rowH * 6).widthIn(width)) {
+        val gap = size.height / 6f
         val barW = size.width * 0.78f
         val barH = if (compact) 5f else 7f
         val left = (size.width - barW) / 2f
+        val activeBrush = Brush.horizontalGradient(
+            listOf(LiuYaoColors.GoldLight, LiuYaoColors.Apricot, LiuYaoColors.JadeSoft),
+            startX = left,
+            endX = left + barW,
+        )
         for (i in 0 until 6) {
             val cy = size.height - gap * (i + 0.5f)
             val label = lines.getOrNull(i)
             if (label == null) {
                 drawLine(
-                    color = LiuYaoColors.Gold.copy(alpha = 0.18f),
+                    color = LiuYaoColors.Jade.copy(alpha = 0.16f),
                     start = Offset(left, cy),
                     end = Offset(left + barW, cy),
                     strokeWidth = barH,
@@ -59,13 +65,12 @@ fun YaoProgress(
                 continue
             }
             val yin = label.endsWith("阴")
-            val color = LiuYaoColors.GoldLight.copy(alpha = 0.92f)
             if (yin) {
                 val sel = barW * 0.4f
-                drawLine(color, Offset(left, cy), Offset(left + sel, cy), barH, StrokeCap.Round)
-                drawLine(color, Offset(left + barW - sel, cy), Offset(left + barW, cy), barH, StrokeCap.Round)
+                drawLine(activeBrush, Offset(left, cy), Offset(left + sel, cy), barH, StrokeCap.Round)
+                drawLine(activeBrush, Offset(left + barW - sel, cy), Offset(left + barW, cy), barH, StrokeCap.Round)
             } else {
-                drawLine(color, Offset(left, cy), Offset(left + barW, cy), barH, StrokeCap.Round)
+                drawLine(activeBrush, Offset(left, cy), Offset(left + barW, cy), barH, StrokeCap.Round)
             }
         }
     }
@@ -97,12 +102,12 @@ fun SealButton(
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(LiuYaoColors.Cinnabar, LiuYaoColors.CinnabarDeep),
+                    colors = listOf(LiuYaoColors.CinnabarGlow, LiuYaoColors.Cinnabar, LiuYaoColors.CinnabarDeep),
                     start = Offset.Zero,
-                    end = Offset(900f, 240f),
+                    end = Offset(900f, 420f),
                 ),
             )
-            .border(1.dp, LiuYaoColors.GoldLight.copy(alpha = if (enabled) 0.42f else 0.18f), shape)
+            .border(1.dp, LiuYaoColors.Moon.copy(alpha = if (enabled) 0.30f else 0.14f), shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -116,7 +121,7 @@ fun SealButton(
             Modifier
                 .fillMaxWidth()
                 .height((height - 12).dp)
-                .border(0.7.dp, LiuYaoColors.Moon.copy(alpha = 0.12f), RoundedCornerShape(LiuYaoDimens.ButtonRadius))
+                .border(0.7.dp, LiuYaoColors.Moon.copy(alpha = 0.10f), RoundedCornerShape(LiuYaoDimens.ButtonRadius))
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -140,7 +145,7 @@ fun GlassCard(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(LiuYaoColors.Glass)
+            .background(Brush.verticalGradient(listOf(LiuYaoColors.GlassTop, LiuYaoColors.GlassBottom)))
             .border(1.dp, LiuYaoColors.GlassBorder, shape)
             .padding(24.dp),
     ) {

@@ -3,6 +3,7 @@ package com.liuyao.demo.session
 import com.liuyao.demo.trace.SessionStore
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -172,6 +173,45 @@ class SessionStoreTest {
 
         val reopened = SessionStore(tmp).load()
         assertEquals("legacy-pending", reopened.pendingTraceId)
+    }
+
+    /** v2 已经是 pending 的唯一真相，残留的旧文件不能把已清空/已重开的待投复活。 */
+    @Test
+    fun `42h2 v2 会话不再回退读取旧 pending`() {
+        val store = SessionStore(tmp)
+        store.save(Session())
+        File(tmp, SessionStore.PENDING).writeText("""{"trace_id":"stale-legacy-pending"}""")
+
+        val reopened = store.load()
+
+        assertNull(reopened.pendingTraceId)
+        assertTrue(File(tmp, SessionStore.NAME).readText().contains("\"version\": 2"))
+    }
+
+    @Test
+    fun `42i 损坏的审计浮点字段整份丢弃而不静默截短`() {
+        SessionStore(tmp).file().writeText(
+            """{"version":2,"voided":false,"pending":null,"lines":[{"outcome":7,"trace_id":"a","faces":"1,bad,1"}]}""",
+        )
+        assertTrue(SessionStore(tmp).load().lines.isEmpty())
+
+        SessionStore(tmp).file().writeText(
+            """{"version":2,"voided":false,"pending":null,"lines":[{"outcome":7,"trace_id":"a","final_q":"1,2"}]}""",
+        )
+        assertTrue(SessionStore(tmp).load().lines.isEmpty())
+    }
+
+    @Test
+    fun `42j 超范围整数不会被截窄成合法爻值`() {
+        SessionStore(tmp).file().writeText(
+            """{"version":2,"voided":false,"pending":null,"lines":[{"outcome":4294967302,"trace_id":"a"}]}""",
+        )
+        assertTrue(SessionStore(tmp).load().lines.isEmpty())
+
+        SessionStore(tmp).file().writeText(
+            """{"version":2,"voided":false,"pending":null,"lines":[{"outcome":7,"trace_id":"a","throw_index":4294967296}]}""",
+        )
+        assertTrue(SessionStore(tmp).load().lines.isEmpty())
     }
 
     private fun edgeResult() = com.liuyao.demo.physics.ThrowResult(

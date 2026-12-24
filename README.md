@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="六爻 · LIU YAO" width="100%" />
+<img src="assets/banner.svg" alt="请卦 · QING GUA" width="100%" />
 
 <br/>
 
-**把真实铜钱的投掷搬进手机。**
+**请卦 · 以敬问之。** 把真实铜钱的投掷搬进手机。
 
-`400 Hz 传感器` → `确定性刚体物理` → `六爻成卦`
+`400 Hz 传感器` → `确定性刚体物理` → `一卦请成`
 
 <br/>
 
@@ -14,7 +14,7 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Compose-BOM%202026.09-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Android](https://img.shields.io/badge/Android-26%20%E2%86%92%2037-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#run)
-[![Tests](https://img.shields.io/badge/tests-152%20passing-3E7C6A?style=for-the-badge)](#quality)
+[![Tests](https://img.shields.io/badge/tests-205%20passing-3E7C6A?style=for-the-badge)](#quality)
 [![Lint](https://img.shields.io/badge/lint-0%20issues-C9A45C?style=for-the-badge&logo=androidstudio&logoColor=white)](#quality)
 [![Download](https://img.shields.io/badge/Download-APK%201.2%20MB-C9A45C?style=for-the-badge&logo=android&logoColor=white)](https://github.com/hinghals/liuyao/releases/latest)
 
@@ -24,9 +24,19 @@
 
 <br/>
 
-<sub>v0.2.2 · 六次投掷，一卦六爻</sub>
+<sub>v0.2.2 · 六次投掷，一卦请成</sub>
 
 </div>
+
+<br/>
+
+## <a id="name"></a>✦ 名称：请卦
+
+**请**，是敬意，也是动作。把心中所问郑重地请成一卦——先有「请」，才有「卦」。
+
+- 正式名称：**请卦**（Qing Gua）。首页品牌字 **「请」大、「卦」小**；「请」用暖金，副题「以敬请之」。
+- 「请」字在先：不是冷冰冰地起卦，而是带敬意地发问，静候卦成。
+- 原开发名「六爻 · 月下问爻」自本版起不再作为产品名；包名 `com.liuyao.demo`、仓库地址与历史发布记录中的技术标识保留，以保证安装升级与本地数据连续。
 
 <br/>
 
@@ -40,7 +50,7 @@
 
 **它刻意不做的事**
 
-- 不生成卦名、不写卦辞、不做占断 —— 只出六个阴阳。
+- 不写卦辞、不做占断 —— 排盘只按固定规则呈现盘面，不替人下结论。
 - 不用 `Random` 决定结果 —— 随机只决定初始姿态，结果由物理决定。
 - 不把铜钱动画当装饰 —— 屏幕上的位置就是求解器的输出，动画只是投影。
 
@@ -61,46 +71,66 @@ flowchart LR
 | :-- | :-- | :-- |
 | 采集 | 加速度计 + 陀螺仪写入环形缓冲，连续 400 ms 接近静止即判"松手" | 400 Hz · 60 s 上限 |
 | 轨迹 | 采样、初值、时间戳压成 `.lytr`，manifest 记内容哈希 | 7 条真机夹具 · 854 KB |
-| 求解 | 三币互撞 + 六面墙，冲量求解器跑固定步长 | `dt = 1/2048` · 单投 ≈ 64 ms |
+| 求解 | 三币互撞 + 六面墙，冲量求解器跑固定步长 | `dt = 1/2048` · JVM 单投 ≈ 56 ms |
 | 读面 | 停稳后按法向与 z 轴的夹角判阴阳，立币则整卦作废 | `abs(d) < 1e-3` 重摇 |
 
 真机一次完整摇卦：`少阳 · 少阴 · 老阳 · 老阴 · 少阳 · 少阴`（六次全部正常停稳，零超时）
 
 <br/>
 
-## <a id="arch"></a>⟡ 一个纯 JVM 的核，一个很薄的壳
+## <a id="arch"></a>⟡ 六边形内核，组合根外壳
 
-`core` 不知道 Android 存在，`app` 不含业务逻辑 —— 这条边界由测试守着，不靠自觉。
+`core` 不知道 Android 存在，`app` 不写业务规则。架构采用 Clean / Hexagonal 的依赖倒置、functional core / imperative shell、单向数据流与显式组合根；不是靠框架名称，边界由 CI 里的架构测试守住。完整决策与依赖矩阵见 [架构说明](docs/ARCHITECTURE.md)。
 
 ```mermaid
-flowchart LR
-  A["app<br/>Compose · 传感器装配"] --> B["core/ui<br/>状态机 · 控制器"]
-  B --> C["core/physics<br/>接触 · 冲量 · 步进"]
-  C --> D["core/session<br/>六爻 + 审计字段"]
-  D --> E["core/trace<br/>.lytr · manifest · 原子写"]
+flowchart TB
+  UI["app/ui · Compose 只读状态"] --> VM["ViewModel · 投影 StateFlow / 转发意图"]
+  VM --> R["core/reading · ReadingSession 纯状态机"]
+  VM --> A["core/application · CastUseCase + 端口"]
+  R --> D["core/domain · physics / session / divination / chart"]
+  A --> D
+  AD["适配器与模型 · trace / capture / SensorManager / SharedPreferences"] -. 实现端口 .-> A
+  G["app/bootstrap · AppGraph 组合根"] --> VM
+  G --> AD
 ```
 
-| 模块 | 职责 | 一句话 |
+| 区域 | 职责 | 架构约束 |
 | :-- | :-- | :-- |
-| `core/physics` | 刚体求解 | 面接触用三点流形，推出速度封顶，静摩擦高于动摩擦 |
-| `core/capture` | 采集 | 缓冲、截断、断流兜底、摘要 |
-| `core/session` | 会话 | 六爻、pending、v1 → v2 迁移 |
-| `core/trace` | 存取 | 二进制编解码 + manifest + 端口 |
-| `core/application` | 用例 | 投掷、去重、崩溃恢复 |
-| `app` | 壳 | Compose 渲染、传感器适配、`ViewModel` |
+| `core/physics` | 刚体求解 | 纯 JVM；面接触三点流形、静摩擦与动摩擦分离 |
+| `core/session` · `divination` · `chart` | 会话与排盘领域 | 不碰 IO / Android；规则确定、无界面依赖 |
+| `core/reading` | `ReadingSession` 纯用例 + 快照端口 | 手动草稿、冻结请求、导航、恢复都在这里；可注入时钟与仓库 |
+| `core/application` | `CastUseCase`、`PhysicsApi`、端口 | 只依赖端口与领域模型；不创建文件仓库 |
+| `core/capture` · `core/trace` | 采集与存储适配器、轨迹模型 | 实现核心端口；编码、原子写、迁移细节留在外层 |
+| `core/ui` | 采集状态机与控制器 | 只产出状态、接收事件；不依赖 Android |
+| `app/bootstrap` | `AppGraph` 组合根 | 唯一创建具体仓库、传感器、触觉、线程和在线物理模型的地方 |
+| `app` 其余 | Compose、ViewModel、Android 适配器 | ViewModel 只投影状态与转发意图，不直接做文件 / SharedPreferences IO |
+
+**当前两条路径**：首页“手动指定”卦爻后直接排盘；摇卦卦爻完成后从“卦成”进入只读确认，再直接排盘。摇卦结果不允许手动改爻，两种来源不混合。
+
+**双向手势回看**：界面按 `摇卦 → 卦成 / 手动指定 → 排盘` 的空间顺序排列，手势是页面的前后移动：
+
+- **左往右滑 = 逐界面回退**：屏幕左半区向右滑，或系统左边缘向右滑、系统返回键，都会退回上一界面。摇卦路线为 `排盘 → 卦成 → 摇卦`，手动路线为 `排盘 → 手动指定 → 摇卦`。从卦成往右滑会收起卦成浮层、保留六爻回到摇卦主界面，主按钮变为“查看卦成”可重新展开；回退不重排、不丢草稿与卦果。
+- **右往左滑 = 直接回排盘**：只要本会话已有一张完整排盘，在非排盘页从屏幕右半区向左滑，或系统右边缘向左滑，都只切回那张已有排盘；没有完整排盘时不动作，排盘页本身保持原页。它不重算、不改动手动草稿、时间、干支、所问、备注或摇卦数据；之后改动草稿也不会替换旧盘，只有再次点击“排盘”才会生成并替换新盘。
+- **换界动画**：所有非手势换界（点“排盘/手动指定/查看卦成”、卦成自动叠出、系统返回键等）统一让新界面从右侧滑入、旧界面向左离场（约 320ms）。左右滑与系统左右边缘手势则跟手：旧页和新页随手指实时移动，松手时位移达到约 30% 才提交（买定离手），不够则回弹到原页，期间不改任何数据；提交时页面继续滑到目标位置后才真正落定。
+- 摇卦进行中（等待摇动、录制、落定、求解、提交、重开）不截取手势，系统返回也不打断；页面上的按钮与「‹ 返回」仍保留。排盘页的左往右手势只在左侧 15% 起手，避开卦题的横向滚动。
+
+**前台常亮**：软件在前台运行期间，`MainActivity.onResume()` 为窗口添加 `FLAG_KEEP_SCREEN_ON`，系统不会按屏幕超时自动息屏，也不会在亮屏期间进入休眠；`onPause()` 退到后台时立即清除该标记，避免影响其他应用和系统省电。无需额外权限，也不使用后台唤醒锁。
+
+**排盘口径**：京房八宫纳甲，年柱立春换年、月柱交十二节换月、日柱子初 23:00 换日；默认不做真太阳时校正。支持 1901–2099 年的固化节气表，结果带规则版本；只保留当前卦，不做历史列表或自动断卦。
+
+**干支调整**：手动指定页在起卦时间下方提供月支、日干、日支三项。改时间会自动重算三项；单独改干支时不反改时间，排盘以冻结的三项干支依据为准。日干、日支阴阳不配时无法定旬空，盘面以“—”显示。
 
 <details>
-<summary><b>分层规则（CI 里跑，A1–A3）</b></summary>
+<summary><b>分层规则（CI 里跑，A1–A4）</b></summary>
 
 <br/>
 
 | 规则 | 断言 |
 | :-- | :-- |
-| A1 | `core` 不 `import android.*` / `androidx.*` |
-| A1 | `physics` 不碰 `trace` / `session` / `ui` |
-| A1 | `ui` 不依赖 `physics` |
+| A1 | `core` 不 `import android.*` / `androidx.*`；`physics` 不碰存储；`ui` 不依赖 `physics`；`session` 不碰 IO |
 | A2 | 领域层不出现文件系统类型 |
 | A3 | `core` + `app` 单文件 ≤ 400 行 |
+| A4 | `application` / `reading` 只依赖端口；只有 `bootstrap` 能创建存储适配器；Android ViewModel 不做 IO、不算排盘或导航，外壳不绕过用例调用领域服务 |
 
 </details>
 
@@ -114,7 +144,7 @@ flowchart LR
 | UI | Jetpack Compose + Material 3 | BOM 2026.09.00 |
 | 构建 | AGP / Gradle / JDK | 9.5.3 / 9.9.3 / 27（产出 JVM 17 字节码） |
 | 目标 | compileSdk / targetSdk / minSdk | 37 / 37 / 26 |
-| 测试 | JUnit 5 + 真机轨迹夹具 | 152 tests |
+| 测试 | JUnit 5 + 真机轨迹夹具 | 205 tests（含架构守卫） |
 | 体积 | R8 + resource shrink | release ≈ 1.2 MB |
 
 <br/>
@@ -130,7 +160,7 @@ flowchart LR
 git clone https://github.com/hinghals/liuyao.git
 cd liuyao
 
-./gradlew :core:test              # 152 个测试，约 10 s
+./gradlew :core:test              # 205 个测试，约 10 s
 ./gradlew :app:assembleDebug      # debug APK ≈ 11.5 MB
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -148,7 +178,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## <a id="quality"></a>✓ 质量红线
 
-| 152 | 0 | ≤ 400 | 7 / 7 |
+> 性能重写的基线、逐项手段与复现命令见 [性能记录](docs/PERFORMANCE.md)。同一 JVM 基准下，单投从 90.4 ms / 61.8 MB 降到 56.1 ms / 2.1 MB，黄金摘要与在线/离线等价测试不变。
+
+| 205 | 0 | ≤ 400 | 7 / 7 |
 | :--: | :--: | :--: | :--: |
 | 单元测试 | lint issue | 单文件行数 | 真机夹具停稳 |
 
@@ -241,14 +273,19 @@ chi2    = 0.144   (df=3, 临界值 7.815)
 ## <a id="tree"></a>⌘ 目录
 
 ```text
-core/                      纯 JVM
+core/                      纯 JVM（领域 + 用例 + 端口 + 适配器）
   physics/                 接触生成 · 冲量求解 · 步进 · 参数
   capture/                 采样缓冲 · 判静 · 摘要
   session/                 六爻 · pending · 审计字段
   trace/                   .lytr 编解码 · manifest · 原子写
-  application/             用例 · 去重 · 崩溃恢复
+  application/             用例 · 去重 · 崩溃恢复 · port/ 出站端口
+  divination/              四种爻值 · 六爻草稿 · 整体来源
+  chart/                   京房八宫纳甲 · 干支历 · 世应六亲六神伏神
+  reading/                 ReadingSession 纯状态机 · 快照端口与编解码
   ui/                      控制器 · 状态机 · 提交线程
-app/                       Compose 壳 · 传感器 · ViewModel
+app/                       Android 适配器 · 单向数据流 UI
+  bootstrap/               AppGraph 组合根 · ViewModel 工厂
+docs/ARCHITECTURE.md       分层、依赖矩阵与架构决策
 assets/                    README 资源
 ```
 
@@ -262,23 +299,25 @@ assets/                    README 资源
 - [x] **v0.2.2** 撤销公理 A8：每投独立，依大衍「合拢再分」/ 三钱「重摇」。
       规范升 v2.1，删 1 条偏差，统计协议回到 iid；43 卦真机数据归档进 `docs/data/`。
       **物理核一行未改**（黄金测试步数 6175 不变），`paramsHash` 变为 `23d4207a…`
+- [x] **当前开发版** 手动指定六爻（阴阳 × 动静，六爻齐全才可排盘）；摇卦结果只读直排盘
+- [x] **当前开发版** 京房八宫纳甲基础盘：四柱、月建日辰、旬空、本卦变卦、纳甲、六亲六神、世应、动爻、伏神
+- [x] **当前开发版** 架构重构：纯 `ReadingSession` 用例 · 显式组合根 · ViewModel 去业务化 · A1–A4 架构守卫
 - [ ] 录制计时与缓冲收进纯 reducer
 - [ ] 真机手感验收 + baseline profile
-- [ ] 卦名与变爻（可选，且默认关闭）
 
-**已知边界**：六爻只表示阴阳，不含卦辞与占断；μ、e 未用真实卦数据标定；立币作废是产品选择，不是物理必然。
+**已知边界**：排盘不做卦辞、用神选择与断语；不支持 1901 年前或 2099 年后的日期，不校正真太阳时；μ、e 未用真实卦数据标定；立币作废是产品选择，不是物理必然。
 
 <br/>
 
 ## 许可
 
-代码暂未指定开源许可证（保留所有权利）。内置字体 **Noto Serif SC** 子集遵循 [SIL OFL 1.1](app/src/main/assets/licenses/OFL_NotoSerifSC.txt)。
+代码暂未指定开源许可证（保留所有权利）。内置字体 **Noto Serif SC** 与 **Noto Sans SC** 子集遵循 [SIL OFL 1.1](app/src/main/assets/licenses/OFL_NotoSerifSC.txt)（正文另见 [Noto Sans SC 许可](app/src/main/assets/licenses/OFL_NotoSansSC.txt)）。
 
 <br/>
 
 <div align="center">
 
-<sub>月下问爻 · 墨夜青玉 + 古金 + 朱砂 · Kotlin × Compose</sub>
+<sub>请卦 · 以敬问之 · 墨夜青玉 + 古金 + 朱砂 · Kotlin × Compose</sub>
 
 <br/><br/>
 

@@ -230,6 +230,33 @@ class TraceStoreTest {
         assertNull(reopened.getValue(b.id).ranges, "没给量程就存 null，不要瞎填默认值")
     }
 
+    @Test
+    fun `20 改名复制的轨迹不能恢复成合法条目`() {
+        val trace = sampleTrace()
+        val stored = store.save(trace, statsOf(trace))
+        val badId = "deadbeefdeadbeef"
+        File(tmp, stored.file).copyTo(File(tmp, "$badId${TraceStore.EXT}"))
+        store.manifestFile().delete()
+
+        val entries = TraceStore(tmp).list()
+
+        assertEquals(listOf(stored.id), entries.map { it.id }, "只有内容哈希与文件名一致的条目才是合法轨迹")
+        assertFalse(TraceStore(tmp).verify(badId))
+        assertThrows(CorruptTraceException::class.java) { TraceStore(tmp).load(badId) }
+    }
+
+    @Test
+    fun `21 审计哈希以轨迹文件为准而不是过期的 manifest`() {
+        val trace = sampleTrace()
+        val stored = store.save(trace, statsOf(trace))
+        val manifest = store.manifestFile()
+        manifest.writeText(manifest.readText().replace(stored.sha256, "0".repeat(64)))
+
+        val reopened = TraceStore(tmp)
+        assertEquals(stored.sha256, reopened.sha256Of(stored.id), "清单哈希过期不能写进爻的审计字段")
+        assertFalse(reopened.verify(stored.id), "verify 仍必须指出 manifest 与内容不一致")
+    }
+
     // ---------------------------------------------------------------- 夹具
 
     private fun statsOf(trace: Trace): ShakeStats =

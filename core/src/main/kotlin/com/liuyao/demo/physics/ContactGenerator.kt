@@ -26,6 +26,8 @@ internal const val MANIFOLD_RADIUS_RATIO = 0.95f
 /** 三点流形的三个方位角：互隔 120°，与 MANIFOLD_ANGLES_RAD 一致。 */
 internal val MANIFOLD_ANGLES_RAD =
     doubleArrayOf(0.0, 60.0, 120.0, 180.0, 240.0, 300.0).map { Math.toRadians(it).toFloat() }
+internal val MANIFOLD_COS = FloatArray(MANIFOLD_ANGLES_RAD.size) { cos(MANIFOLD_ANGLES_RAD[it]) }
+internal val MANIFOLD_SIN = FloatArray(MANIFOLD_ANGLES_RAD.size) { sin(MANIFOLD_ANGLES_RAD[it]) }
 
 internal class ContactGenerator(private val params: Params) {
 
@@ -53,9 +55,6 @@ internal class ContactGenerator(private val params: Params) {
         /** 几何退化的判零阈值（轴长、距离）。 */
         const val EPS_LENGTH = 1e-6f
 
-        /** 线段最近点公式的分母判零阈值。 */
-        const val EPS_DENOMINATOR = 1e-12f
-
         /**
          * 三点流形在体坐标 xy 面上的三个方位角（度）。
          *
@@ -79,6 +78,11 @@ internal class ContactGenerator(private val params: Params) {
         private set
 
     private val surface = ContainerSurface(params)
+    private val uScratch = V3M()
+    private val supportScratch = V3M()
+    private val faceScratch = V3M()
+    private val e1Scratch = V3M()
+    private val e2Scratch = V3M()
 
     private val planes: List<Plane> = if (params.geometry.container != ContainerShape.BOX) {
         // 曲面容器（龟壳/球）：只剩平底，曲面由 surface.contacts 处理。
@@ -116,39 +120,72 @@ internal class ContactGenerator(private val params: Params) {
     }
 
     private fun wallContacts(plane: Plane, coin: Coin, pool: ContactPool) {
-        val support = support(coin, -plane.n)
-        val firstGap = (plane.n dot support) - plane.d
-        if (firstGap >= params.solver.margin) return
+        val margin = params.solver.margin
+        val g = params.geometry
 
-        val u = rotateInv(coin.q, -plane.n)
-        val faceContact = abs(u.z) > FACE_CONTACT_MIN_COS
+        // 先只做标量扫描：不建 support/u/点对象。绝大多数“离墙还远”的候选
+        // 在 firstGap 处即返回，旧路径却已经为它创建了 5 个 Vec3。
+        uScratch.setRotateInv(coin.q, -plane.n.x, -plane.n.y, -plane.n.z)
+        val ux = uScratch.x
+        val uy = uScratch.y
+        val uz = uScratch.z
+        val uxy = sqrt(ux * ux + uy * uy)
+        val lz = when {
+            abs(uz) < LINE_CONTACT_EPS -> 0f
+            uz >= 0f -> 0.5f * g.h
+            else -> -0.5f * g.h
+        }
+        val lx = if (uxy > EPS_LENGTH) g.r * ux / uxy else 0f
+        val ly = if (uxy > EPS_LENGTH) g.r * uy / uxy else 0f
+        supportScratch.setRotate(coin.q, lx, ly, lz)
+        val sx = coin.p.x + supportScratch.x
+        val sy = coin.p.y + supportScratch.y
+        val sz = coin.p.z + supportScratch.z
+        val firstGap = (plane.n.x * sx + plane.n.y * sy + plane.n.z * sz) - plane.d
+        if (firstGap >= margin) return
+
+        val faceContact = abs(uz) > FACE_CONTACT_MIN_COS
 
         if (!faceContact) {
             pool.next().setup(
-                a = coin, b = null, n = plane.n, rA = support - coin.p, rB = Vec3.ZERO,
+                a = coin, b = null, n = plane.n,
+                rA = Vec3(sx - coin.p.x, sy - coin.p.y, sz - coin.p.z), rB = Vec3.ZERO,
                 gap = firstGap, restitution = params.material.eCW, friction = params.material.muCW,
                 t1 = plane.t1, t2 = plane.t2,
             )
             return
         }
 
-        val sign = if (u.z >= 0f) 1f else -1f
-        val faceCenter = coin.p + rotate(coin.q, Vec3(0f, 0f, sign * 0.5f * params.geometry.h))
-        val e1 = rotate(coin.q, Vec3(1f, 0f, 0f)) * (MANIFOLD_RADIUS_RATIO * params.geometry.r)
-        val e2 = rotate(coin.q, Vec3(0f, 1f, 0f)) * (MANIFOLD_RADIUS_RATIO * params.geometry.r)
+        val sign = if (uz >= 0f) 1f else -1f
+        faceScratch.setRotate(coin.q, 0f, 0f, sign * 0.5f * g.h)
+        val faceX = coin.p.x + faceScratch.x
+        val faceY = coin.p.y + faceScratch.y
+        val faceZ = coin.p.z + faceScratch.z
+        val manifoldR = MANIFOLD_RADIUS_RATIO * g.r
+        e1Scratch.setRotate(coin.q, 1f, 0f, 0f)
+        e2Scratch.setRotate(coin.q, 0f, 1f, 0f)
+        val e1x = e1Scratch.x * manifoldR
+        val e1y = e1Scratch.y * manifoldR
+        val e1z = e1Scratch.z * manifoldR
+        val e2x = e2Scratch.x * manifoldR
+        val e2y = e2Scratch.y * manifoldR
+        val e2z = e2Scratch.z * manifoldR
 
         var emitted = 0
-        var shallowest = Float.MAX_VALUE
-        for (angle in MANIFOLD_ANGLES_RAD) {
-            val point = faceCenter + e1 * cos(angle) + e2 * sin(angle)
-            val gap = (plane.n dot point) - plane.d
-            if (gap >= params.solver.margin) continue
+        for (k in MANIFOLD_ANGLES_RAD.indices) {
+            val ca = MANIFOLD_COS[k]
+            val sa = MANIFOLD_SIN[k]
+            val px = (faceX + e1x * ca) + e2x * sa
+            val py = (faceY + e1y * ca) + e2y * sa
+            val pz = (faceZ + e1z * ca) + e2z * sa
+            val gap = (plane.n.x * px + plane.n.y * py + plane.n.z * pz) - plane.d
+            if (gap >= margin) continue
             pool.next().setup(
-                a = coin, b = null, n = plane.n, rA = point - coin.p, rB = Vec3.ZERO,
+                a = coin, b = null, n = plane.n,
+                rA = Vec3(px - coin.p.x, py - coin.p.y, pz - coin.p.z), rB = Vec3.ZERO,
                 gap = gap, restitution = params.material.eCW, friction = params.material.muCW,
                 t1 = plane.t1, t2 = plane.t2,
             )
-            if (gap < shallowest) shallowest = gap
             emitted++
         }
 
@@ -161,30 +198,12 @@ internal class ContactGenerator(private val params: Params) {
         // 把流形半径提到 0.95r 已经够用：26° 时残留误差只有 0.05r·sin26° ≈ 0.24 mm。
         if (emitted == 0) {
             pool.next().setup(
-                a = coin, b = null, n = plane.n, rA = support - coin.p, rB = Vec3.ZERO,
+                a = coin, b = null, n = plane.n,
+                rA = Vec3(sx - coin.p.x, sy - coin.p.y, sz - coin.p.z), rB = Vec3.ZERO,
                 gap = firstGap, restitution = params.material.eCW, friction = params.material.muCW,
                 t1 = plane.t1, t2 = plane.t2,
             )
         }
-    }
-
-    private fun support(coin: Coin, dirWorld: Vec3): Vec3 {
-        val u = rotateInv(coin.q, dirWorld)
-        val uxy = sqrt(u.x * u.x + u.y * u.y)
-        // 圆柱侧面贴平面时是**线接触**，支撑点沿接触线不唯一。取轴线中点，
-        // 否则按 u.z 的符号固定选 ±h/2 会让法向冲量凭空带上 h/2 的力臂
-        // （平放币贴侧墙时最明显，u.z 在 0 附近翻转还会让接触点跳 1.5 mm）。
-        val z = when {
-            kotlin.math.abs(u.z) < LINE_CONTACT_EPS -> 0f
-            u.z >= 0f -> 0.5f * params.geometry.h
-            else -> -0.5f * params.geometry.h
-        }
-        val local = if (uxy > EPS_LENGTH) {
-            Vec3(params.geometry.r * u.x / uxy, params.geometry.r * u.y / uxy, z)
-        } else {
-            Vec3(0f, 0f, z)
-        }
-        return coin.p + rotate(coin.q, local)
     }
 
     // ---------------------------------------------------------------- 币币
@@ -200,8 +219,6 @@ internal class ContactGenerator(private val params: Params) {
         // 中轴最近距离 ≈ 0，会算出 gap = −2r（−25 mm）的假穿透——
         // 平放叠放恰恰是最常见的姿态，求解器会因此每步注入 ~10g 的挤压。
         if (System.getProperty("liuyao.nocoin") == "1") return
-        val axisA = rotate(a.q, Vec3(0f, 0f, 1f))
-        val axisB = rotate(b.q, Vec3(0f, 0f, 1f))
 
         // **包围球早退**：圆盘-圆盘的最近点要跑交替投影（每步 3 对 × 8 次投影），
         // 不早退的话投掷会慢 6 倍（实测 0.031 → 0.19 s/投）。
@@ -213,6 +230,10 @@ internal class ContactGenerator(private val params: Params) {
         val dzC = b.p.z - a.p.z
         val reach = 2f * rBound + params.solver.margin
         if (dxC * dxC + dyC * dyC + dzC * dzC > reach * reach) return
+
+        // 轴向只在真正可能接触时才计算：早退路径不再为每一对远币造两个 Vec3。
+        val axisA = rotate(a.q, Vec3(0f, 0f, 1f))
+        val axisB = rotate(b.q, Vec3(0f, 0f, 1f))
 
         if (abs(axisA dot axisB) > PARALLEL_MIN_COS) {
             val d = b.p - a.p
@@ -349,38 +370,6 @@ internal class ContactGenerator(private val params: Params) {
             qx += ex * sc; qy += ey * sc; qz += ez * sc
         }
         cQx = qx; cQy = qy; cQz = qz
-    }
-
-    /** 与 `n` 垂直的任一单位向量（确定性，无随机）。 */
-    private fun anyPerp(n: Vec3): Vec3 {
-        val helper = if (abs(n.x) < 0.9f) Vec3(1f, 0f, 0f) else Vec3(0f, 1f, 0f)
-        val c = n cross helper
-        val l = c.length()
-        return if (l > EPS_LENGTH) c * (1f / l) else Vec3(0f, 1f, 0f)
-    }
-
-    /** 两线段最近点（Ericson, Real-Time Collision Detection, 5.1.9）。 */
-    private fun closestPoints(p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3): Pair<Vec3, Vec3> {
-        val d1 = q1 - p1
-        val d2 = q2 - p2
-        val r = p1 - p2
-        val a = d1 dot d1
-        val e = d2 dot d2
-        val f = d2 dot r
-        val c = d1 dot r
-        val b = d1 dot d2
-        val denom = a * e - b * b
-
-        var s = if (denom > EPS_DENOMINATOR) ((b * f - c * e) / denom).coerceIn(0f, 1f) else 0.5f
-        var t = (b * s + f) / e
-        if (t < 0f) {
-            t = 0f
-            s = (-c / a).coerceIn(0f, 1f)
-        } else if (t > 1f) {
-            t = 1f
-            s = ((b - c) / a).coerceIn(0f, 1f)
-        }
-        return (p1 + d1 * s) to (p2 + d2 * t)
     }
 
     private fun tangentBasis(n: Vec3): Pair<Vec3, Vec3> {

@@ -1,11 +1,15 @@
-package com.liuyao.demo.trace
+package com.liuyao.demo.application.port
 
 import com.liuyao.demo.capture.ShakeStats
 import com.liuyao.demo.physics.Params
 import com.liuyao.demo.session.Session
+import com.liuyao.demo.trace.SensorRanges
+import com.liuyao.demo.trace.Solution
+import com.liuyao.demo.trace.StoredTrace
+import com.liuyao.demo.trace.Trace
 
 /**
- * 轨迹仓库端口：application/ui 只依赖这个接口，`TraceStore` 是它的文件实现。
+ * 轨迹仓库端口（由用例层定义，外层实现）。
  *
  * `beforeWrite` 是"先写 pending、再写轨迹"的提交协议入口：id 在回调时已经确定，
  * 回调里可以把它写进会话；回调抛异常由实现决定是否继续（当前实现继续写轨迹，

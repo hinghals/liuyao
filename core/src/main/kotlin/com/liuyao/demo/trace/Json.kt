@@ -261,7 +261,9 @@ internal object Json {
                     if (i + 4 > s.length) fail("\\u 后不足 4 位十六进制")
                     val hex = s.substring(i, i + 4)
                     i += 4
-                    hex.toIntOrNull(16)?.toChar() ?: fail("\\u 转义非法：$hex")
+                    val validHex = hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+                    if (!validHex) fail("\\u 转义非法：$hex")
+                    hex.toInt(16).toChar()
                 }
                 else -> fail("非法转义 \\$c")
             }
@@ -270,7 +272,13 @@ internal object Json {
         private fun number(): JsonValue.Num {
             val start = i
             if (peek() == '-') i++
-            if (!skipDigits()) fail("数字缺少整数部分")
+            if (peek() == '0') {
+                i++
+                val next = peek()
+                if (next != null && next in '0'..'9') fail("数字不能有前导零")
+            } else if (!skipDigits()) {
+                fail("数字缺少整数部分")
+            }
             if (peek() == '.') {
                 i++
                 if (!skipDigits()) fail("小数点后缺少数字")

@@ -1,29 +1,19 @@
 package com.liuyao.demo
 
-import android.app.Application
-import android.hardware.SensorManager
 import android.os.SystemClock
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.liuyao.demo.application.CastOutcome
-import com.liuyao.demo.application.CastUseCase
 import com.liuyao.demo.application.CoinPose
 import com.liuyao.demo.application.CoinSeat
-import com.liuyao.demo.application.PhysicsApi
-import com.liuyao.demo.application.ThrowCache
+import com.liuyao.demo.application.chartCastAt
 import com.liuyao.demo.application.previewSeats
-import com.liuyao.demo.capture.SensorManagerSource
-import com.liuyao.demo.physics.Params
-import com.liuyao.demo.solver.StubSolver
-import com.liuyao.demo.trace.SensorStream
-import com.liuyao.demo.trace.SessionStore
-import com.liuyao.demo.trace.Trace
-import com.liuyao.demo.trace.TraceStore
+import com.liuyao.demo.application.toChartHexagram
+import com.liuyao.demo.divination.HexagramValue
 import com.liuyao.demo.ui.CaptureController
 import com.liuyao.demo.ui.CapturePhase
 import com.liuyao.demo.ui.CaptureUiState
 import com.liuyao.demo.ui.TraceRow
-import com.liuyao.demo.util.SystemTimeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -33,44 +23,36 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
+import java.time.Instant
+
+data class CompletedCast(val hexagram: HexagramValue, val castAt: Instant?)
 
 /**
  * 采集/投掷/持久化的唯一所有者。
  *
- * Activity 只负责生命周期转发和渲染；控制器状态、LiveRunner、CastUseCase、
- * 提交线程都活在这里，转屏/分屏不会重建它们。`viewModelScope` 取消时统一收尾。
+ * Activity 只负责生命周期转发和渲染；依赖由 `bootstrap.AppGraph` 装配，本类不
+ * 创建文件仓库或业务用例。配置变更时 ViewModel 存活，真正销毁时在 `onCleared`
+ * 统一关闭在线模型与提交线程。
  *
  * 线程模型：
  * - 传感器回调、`CaptureController`、`StateFlow` 发布都在主线程；
  * - 物理在 `Dispatchers.Default`；
  * - 轨迹/会话落盘在 `liuyao-commit` 单线程，完成后 post 回主线程。
  */
-class CaptureViewModel(app: Application) : AndroidViewModel(app) {
+class CaptureViewModel(
+    dependencies: CaptureDependencies,
+) : ViewModel() {
 
-    private val params = Params()
-    private val traces = TraceStore(File(app.filesDir, "traces"))
-    private val sessions = SessionStore(app.filesDir)
-    private val throwCache = ThrowCache()
-    private val live = LiveRunner(params)
-    private val haptics = ImpactHaptics(app)
-    private val commitExecutor = AndroidCommitExecutor()
-
-    private val cast = CastUseCase(
-        traces = traces,
-        sessions = sessions,
-        params = params,
-        simulate = { trace, p, index ->
-            live.takeResult()?.also { android.util.Log.d("Liuyao", "cast from live") }
-                ?: throwCache.get(trace, index)?.also { android.util.Log.d("Liuyao", "cast hit settle cache") }
-                ?: PhysicsApi.evaluateThrow(trace, p, index).also {
-                    android.util.Log.d("Liuyao", "cast miss cache → simulate")
-                    throwCache.put(trace, index, it)
-                }
-        },
-    )
-
-    private val source = SensorManagerSource(app.getSystemService(SensorManager::class.java))
+    private val params = dependencies.params
+    private val traces = dependencies.traces
+    private val throwCache = dependencies.throwCache
+    private val live = dependencies.live
+    private val haptics = dependencies.haptics
+    private val commitExecutor = dependencies.commitExecutor
+    private val cast = dependencies.cast
+    private val source = dependencies.source
+    private val solver = dependencies.solver
+    private val clock = dependencies.clock
 
     private val _seats = MutableStateFlow(previewSeats(1L))
     val seats: StateFlow<List<CoinSeat>> = _seats.asStateFlow()
@@ -78,8 +60,8 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
     private val controller = CaptureController(
         source = source,
         store = traces,
-        solver = StubSolver(),
-        clock = SystemTimeSource(),
+        solver = solver,
+        clock = clock,
         settle = live.settleChecker,
         onSampleTap = { live.offer(it) },
         onRecordingStarted = { t0 ->
@@ -94,9 +76,14 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
 
     private var solving = false
     private var resetting = false
+    private var topic = ""
+    private var note = ""
     private var screenResumed = false
     private var attemptedSummaryId: String? = null
+    private var failedSummaryId: String? = null
     private var tailSinceMs = 0L
+    private var sensorStallSinceMs = 0L
+    private var lastElapsedPublishMs = 0L
     private var castError: String? = null
 
     private val _state = MutableStateFlow(snapshot())
@@ -118,7 +105,6 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
             controller.updateRows(rows)
             publish()
         }
-        viewModelScope.launch(Dispatchers.Default) { warmUp() }
         viewModelScope.launch { resumePending() }
         viewModelScope.launch { ticker() }
         viewModelScope.launch { watchdog() }
@@ -133,17 +119,18 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
         if (pendingSummaryId() != null) return
         throwCache.clear()
         attemptedSummaryId = null
+        failedSummaryId = null
         castError = null
         controller.start()
         publish()
     }
 
-    fun resetSession() {
+    fun resetSession(onSuccess: () -> Unit = {}) {
         if (solving || resetting || _state.value.committing) return
         resetting = true
         attemptedSummaryId = null
+        failedSummaryId = null
         castError = null
-        controller.clearSummary()
         publish()
 
         viewModelScope.launch {
@@ -153,6 +140,11 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
                     cast.reset()
                     traces.clear()
                 }
+                // 全部清盘成功后才清 UI 侧输入与摘要；失败时原来的草稿/摘要仍可见可重试。
+                topic = ""
+                note = ""
+                controller.clearSummary()
+                onSuccess()
                 controller.updateRows(loadRows())
             } catch (t: Throwable) {
                 castError = "重开失败：${t.message ?: t::class.simpleName}"
@@ -161,6 +153,29 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
                 publish()
             }
         }
+    }
+
+    /** 已完成摇卦的只读排盘输入；未满六爻时返回 null。 */
+    fun completedCast(): CompletedCast? {
+        val session = cast.session
+        val hexagram = session.toChartHexagram() ?: return null
+        return CompletedCast(hexagram, session.chartCastAt())
+    }
+
+    /** 保存首页填写的所占之事；重开一卦时清空。 */
+    fun setTopic(value: String) {
+        val next = value.take(80)
+        if (next == topic) return
+        topic = next
+        publish()
+    }
+
+    /** 保存排盘页的备注；重开一卦时清空。 */
+    fun setNote(value: String) {
+        val next = value.take(160)
+        if (next == note) return
+        note = next
+        publish()
     }
 
     // ---------------------------------------------------------------- 生命周期
@@ -177,6 +192,7 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        cast.cancelPendingWrites()
         controller.shutdown()
         live.close()
         commitExecutor.close()
@@ -187,6 +203,8 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun snapshot(): CaptureUiState = controller.state.copy(
         lines = cast.session.lineLabels(),
+        topic = topic,
+        note = note,
         voided = cast.session.voided,
         solving = solving,
         committing = controller.state.committing,
@@ -200,11 +218,26 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
     /** 已有 summary、但还没开始投的那一爻；null 表示没有待投。 */
     private fun pendingSummaryId(): String? {
         val row = controller.state.summary ?: return null
+        // 已经失败过的 summary 不再算“正在提交”：它要能被错误条显示，
+        // 也要允许下一次摇动（start 会清掉失败标记并重试这一条）。
+        if (row.id == failedSummaryId) return null
         return if (cast.shouldCast(row.id)) row.id else null
     }
 
     private fun publish() {
-        _state.value = snapshot()
+        val next = snapshot()
+        val previous = _state.value
+        if (next == previous) return
+
+        // 状态机每次传感器回调都会推进 elapsedUs，但当前界面不显示它。
+        // 只让“仅计时变化”最多每 250 ms 发射一次，避免录制期间以 60 Hz
+        // 让整屏重组；阶段、文案、卦爻、错误等任何可见变化仍立即发布。
+        val nowMs = SystemClock.elapsedRealtime()
+        val onlyElapsed = next.copy(elapsedUs = previous.elapsedUs) == previous
+        if (onlyElapsed && nowMs - lastElapsedPublishMs < 250L) return
+
+        _state.value = next
+        lastElapsedPublishMs = nowMs
     }
 
     /** manifest 读取 + TraceRow 映射，调用方负责切到 IO。 */
@@ -231,7 +264,17 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val outcome = withContext(Dispatchers.Default) { cast.cast(row.id) }
                 android.util.Log.d("Liuyao", "cast → $outcome")
-                castError = (outcome as? CastOutcome.Failed)?.reason
+                val failed = outcome as? CastOutcome.Failed
+                if (failed != null) {
+                    failedSummaryId = row.id
+                    castError = failed.reason
+                } else {
+                    failedSummaryId = null
+                    castError = null
+                }
+            } catch (t: Exception) {
+                failedSummaryId = row.id
+                castError = "投掷失败：${t.message ?: t::class.simpleName}"
             } finally {
                 solving = false
                 publish()
@@ -258,6 +301,22 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
             publish()
             if (controller.state.phase == CapturePhase.RECORDING) {
                 haptics.fire(live.drainImpact())
+            }
+            val nowMs = SystemClock.elapsedRealtime()
+            val stallPhase = controller.state.phase
+            if ((stallPhase == CapturePhase.RECORDING || stallPhase == CapturePhase.TAIL) && !controller.sensorAlive) {
+                if (sensorStallSinceMs == 0L) sensorStallSinceMs = nowMs
+                else if (nowMs - sensorStallSinceMs >= 3_000L) {
+                    sensorStallSinceMs = 0L
+                    if (stallPhase == CapturePhase.TAIL) {
+                        controller.forceFinish()
+                    } else {
+                        controller.abortStalledRecording("传感器断流，本次摇动已取消，请重新开始")
+                    }
+                    publish()
+                }
+            } else {
+                sensorStallSinceMs = 0L
             }
 
             if (controller.state.phase == CapturePhase.TAIL) {
@@ -298,21 +357,4 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 只为了让 JIT 编译热循环，不参与任何占断。 */
-    private fun warmUp() {
-        val n = 1_600
-        val t = IntArray(n) { it * 2_500 }
-        val accel = FloatArray(n * 3) { if (it % 3 == 2) 9.80665f else 0f }
-        val gyro = FloatArray(n * 3) { 0.1f * (it % 5) }
-        val trace = Trace(
-            t0Ns = 0L,
-            shakeEndUs = 2_500 * (n - 1),
-            flags = 0,
-            accel = SensorStream(t, accel),
-            gyro = SensorStream(t, gyro),
-        )
-        val started = System.nanoTime()
-        repeat(2) { PhysicsApi.evaluateThrow(trace, params, 0) }
-        android.util.Log.d("Liuyao", "warmup ${(System.nanoTime() - started) / 1_000_000}ms")
-    }
 }

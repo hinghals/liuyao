@@ -25,7 +25,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,11 +39,18 @@ import androidx.compose.ui.unit.dp
 import com.liuyao.demo.ui.theme.LiuYaoColors
 
 /**
- * 卦成卡片：只呈现六爻与爻名，不显示卦名/卦辞，也不留占位。
+ * 卦成卡片：呈现六爻与爻名，把所问入口放在这里，不显示卦名/卦辞。
  * 这是产品边界：当前只做“摇与记”，不做占断。
  */
 @Composable
-fun ResultOverlay(lines: List<String>, onReset: () -> Unit) {
+fun ResultOverlay(
+    lines: List<String>,
+    topic: String,
+    onTopicChange: (String) -> Unit,
+    onChart: () -> Unit,
+    onReset: () -> Unit,
+) {
+    var showTopicDialog by remember { mutableStateOf(false) }
     Box(
         Modifier
             .fillMaxSize()
@@ -62,7 +72,7 @@ fun ResultOverlay(lines: List<String>, onReset: () -> Unit) {
                 Text("卦 成", style = MaterialTheme.typography.displaySmall, color = LiuYaoColors.GoldLight)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "六爻已定 · 心有所问",
+                    "请已落定 · 心有所问",
                     style = MaterialTheme.typography.bodySmall,
                     color = LiuYaoColors.Mist,
                 )
@@ -76,27 +86,37 @@ fun ResultOverlay(lines: List<String>, onReset: () -> Unit) {
                     if (i != 0) Spacer(Modifier.height(14.dp))
                 }
                 Spacer(Modifier.height(20.dp))
-                Text("本 卦", style = MaterialTheme.typography.labelLarge, color = LiuYaoColors.Gold.copy(alpha = 0.75f))
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "静观其变，不必急于求解",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LiuYaoColors.Mist,
+                TopicPrompt(
+                    topic = topic,
+                    onClick = { showTopicDialog = true },
+                    placeholder = "输入所问之事",
+                    placeholderStyle = MaterialTheme.typography.labelLarge,
+                    placeholderColor = LiuYaoColors.Gold.copy(alpha = 0.82f),
+                    filledStyle = MaterialTheme.typography.bodySmall,
+                    filledColor = LiuYaoColors.Moon,
                 )
                 Spacer(Modifier.height(24.dp))
                 SealButton(
-                    text = "再 问 一 卦",
+                    text = "排 盘",
                     enabled = true,
-                    onClick = onReset,
+                    onClick = onChart,
                     height = 56,
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "重开会清空当前六爻",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LiuYaoColors.Muted,
-                )
+                Spacer(Modifier.height(4.dp))
+                TextButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
+                    Text("重摇", style = MaterialTheme.typography.bodyMedium, color = LiuYaoColors.JadeSoft)
+                }
             }
+        }
+        if (showTopicDialog) {
+            TopicInputDialog(
+                initialTopic = topic,
+                onDismiss = { showTopicDialog = false },
+                onConfirm = {
+                    onTopicChange(it)
+                    showTopicDialog = false
+                },
+            )
         }
     }
 }

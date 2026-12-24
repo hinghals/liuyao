@@ -1,8 +1,5 @@
 package com.liuyao.demo.physics
 
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-
 /**
  * 一次投掷的**可步进**运行器：把原来 `Engine.simulate` 里那个 for 循环拆出来。
  *
@@ -32,7 +29,7 @@ internal class ThrowRunner(
     private var impactPeak: Float = 0f
     private var tau: Int = -1
     private var hold: Int = 0
-    private var up: Vec3 = Vec3(0f, 0f, 1f)
+    private val up = V3M(0f, 0f, 1f)
 
     val done: Boolean get() = tau >= 0 || steps >= stepLimit
 
@@ -42,8 +39,15 @@ internal class ThrowRunner(
     fun step() {
         if (done) return
         val n = steps
-        if (n % DIGEST_STRIDE == 0) digest = fnv1a(digest, stateBytes(session))
-        up = Faces.upFrom(motion.at(n).f)
+        if (n % DIGEST_STRIDE == 0) digest = fnv1aState(digest, session)
+        val m = motion.at(n)
+        val un = kotlin.math.sqrt(m.fx * m.fx + m.fy * m.fy + m.fz * m.fz)
+        if (un > 1e-6f) {
+            val inv = 1f / un
+            up.set(m.fx * inv, m.fy * inv, m.fz * inv)
+        } else {
+            up.set(0f, 0f, 1f)
+        }
 
         // 摇动期间不许睡（v2.7），否则币会在摇动中途冻住，后面的摇动全部无效。
         stepper.allowSleep = n >= shakeEndIndex
@@ -81,10 +85,11 @@ internal class ThrowRunner(
             t = stepLimit
             branches = branches or Branch.TIMEOUT
         }
-        val finalDigest = fnv1a(digest, stateBytes(session))
+        val finalDigest = fnv1aState(digest, session)
 
-        val faces = session.coins.map { Faces.readFace(it, up, params.conventions.simpleSideSign) }
-        if (session.coins.any { Faces.isEdge(it, up) }) {
+        val upVector = Vec3(up.x, up.y, up.z)
+        val faces = session.coins.map { Faces.readFace(it, upVector, params.conventions.simpleSideSign) }
+        if (session.coins.any { Faces.isEdge(it, upVector) }) {
             branches = branches or Branch.EDGE
         }
 
@@ -97,7 +102,7 @@ internal class ThrowRunner(
             inputSha256 = inputSha256,
             seed = seed,
             finalState = session,
-            up = up,
+            up = upVector,
         )
     }
 
@@ -106,32 +111,39 @@ internal class ThrowRunner(
         private const val FNV_OFFSET: Long = -3750763034362895579L
         private const val FNV_PRIME: Long = 1099511628211L
 
-        /** 三枚 × (p 3 + q 4 + v 3 + w 3) = 39 个 float。 */
-        private fun stateBytes(s: SessionState): ByteArray {
-            val buf = ByteBuffer.allocate(s.coins.size * 13 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        /**
+         * 与旧版 `ByteBuffer.allocate(...).order(LITTLE_ENDIAN)` 逐字节等价的状态摘要。
+         *
+         * 直接按小端字节顺序喂 FNV，不创建 ByteBuffer / ByteArray；摘要黄金值不变。
+         */
+        private fun fnv1aState(seed: Long, s: SessionState): Long {
+            var h = seed
             for (c in s.coins) {
-                buf.putFloat(c.p.x)
-                buf.putFloat(c.p.y)
-                buf.putFloat(c.p.z)
-                buf.putFloat(c.q.w)
-                buf.putFloat(c.q.x)
-                buf.putFloat(c.q.y)
-                buf.putFloat(c.q.z)
-                buf.putFloat(c.v.x)
-                buf.putFloat(c.v.y)
-                buf.putFloat(c.v.z)
-                buf.putFloat(c.w.x)
-                buf.putFloat(c.w.y)
-                buf.putFloat(c.w.z)
+                h = fnvFloat(h, c.p.x)
+                h = fnvFloat(h, c.p.y)
+                h = fnvFloat(h, c.p.z)
+                h = fnvFloat(h, c.q.w)
+                h = fnvFloat(h, c.q.x)
+                h = fnvFloat(h, c.q.y)
+                h = fnvFloat(h, c.q.z)
+                h = fnvFloat(h, c.vx)
+                h = fnvFloat(h, c.vy)
+                h = fnvFloat(h, c.vz)
+                h = fnvFloat(h, c.wx)
+                h = fnvFloat(h, c.wy)
+                h = fnvFloat(h, c.wz)
             }
-            return buf.array()
+            return h
         }
 
-        private fun fnv1a(seed: Long, bytes: ByteArray): Long {
+        private fun fnvFloat(seed: Long, value: Float): Long {
+            val bits = value.toRawBits()
             var h = seed
-            for (b in bytes) {
-                h = h xor (b.toLong() and 0xFF)
+            var shift = 0
+            while (shift < 32) {
+                h = h xor ((bits ushr shift) and 0xFF).toLong()
                 h *= FNV_PRIME
+                shift += 8
             }
             return h
         }

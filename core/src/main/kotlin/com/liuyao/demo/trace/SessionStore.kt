@@ -2,6 +2,7 @@ package com.liuyao.demo.trace
 
 import com.liuyao.demo.physics.Branch
 import com.liuyao.demo.physics.Params
+import com.liuyao.demo.application.port.SessionRepository
 import com.liuyao.demo.session.CastLine
 import com.liuyao.demo.session.Session
 import java.io.File
@@ -29,9 +30,11 @@ class SessionStore(private val dir: File, private val atomic: AtomicFile = Atomi
     override fun load(params: Params): Session {
         val f = file()
         if (!f.isFile) return Session(params)
-        val session = runCatching { parse(f.readBytes(), params) }.getOrElse { Session(params) }
-        // 兼容 v0.1 的 pending.json：如果新会话里没有 pending，就把它捡回来
-        if (session.pendingTraceId == null) {
+        val parsed = runCatching { parse(f.readBytes(), params) }.getOrNull() ?: return Session(params)
+        val session = parsed.session
+        // 只有真正的 v1 会话才可能依赖外部 pending.json。v2 已把 pending 并入
+        // session.json；此时旧文件即使因删除失败/断电残留，也不能复活已清空的待投标记。
+        if (parsed.version == 1L && session.pendingTraceId == null) {
             readLegacyPending()?.let { session.markPending(it) }
         }
         return session
@@ -76,7 +79,10 @@ class SessionStore(private val dir: File, private val atomic: AtomicFile = Atomi
     /** 解析逗号分隔的浮点串；空串或缺失返回空表。 */
     private fun parseFloats(s: String?): List<Float> =
         if (s.isNullOrBlank()) emptyList()
-        else s.split(',').mapNotNull { it.trim().toFloatOrNull() }
+        else s.split(',').map { token ->
+            token.trim().toFloatOrNull()?.takeIf { it.isFinite() }
+                ?: throw IllegalStateException("session 浮点字段损坏：$s")
+        }
 
     private fun encodePending(traceId: String?): JsonValue =
         if (traceId == null) {
@@ -91,7 +97,9 @@ class SessionStore(private val dir: File, private val atomic: AtomicFile = Atomi
      * 之前是逐条 `mapNotNull`，坏一条就丢一条——剩下的爻整体前移一位，
      * 用户看到的是一个"看似合法"但爻序错位的卦，比直接损坏更危险。
      */
-    private fun parse(bytes: ByteArray, params: Params): Session {
+    private class Parsed(val session: Session, val version: Long)
+
+    private fun parse(bytes: ByteArray, params: Params): Parsed {
         val root = Json.parse(bytes.toString(Charsets.UTF_8)).asObject("session")
         val version = (root.fields["version"] as? JsonValue.Num)?.raw?.toLongOrNull() ?: 1L
         if (version != 1L && version != VERSION) {
@@ -104,9 +112,27 @@ class SessionStore(private val dir: File, private val atomic: AtomicFile = Atomi
 
         val lines = items.map { item ->
             val o = item.asObject("session.lines[]")
-            val outcome = o.int("outcome", "session.lines[]")
+            val outcomeLong = o.long("outcome", "session.lines[]")
+            if (outcomeLong !in MIN_OUTCOME.toLong()..MAX_OUTCOME.toLong()) {
+                throw IllegalStateException("非法爻值：$outcomeLong")
+            }
+            val outcome = outcomeLong.toInt()
             if (outcome !in MIN_OUTCOME..MAX_OUTCOME) {
                 throw IllegalStateException("非法爻值：$outcome")
+            }
+            val faces = parseFloats(o.optionalStr("faces"))
+            if (faces.isNotEmpty() && (faces.size != 3 || faces.any { it != 1f && it != -1f })) {
+                throw IllegalStateException("session.faces 应为三枚 ±1")
+            }
+            val upText = o.optionalStr("up")
+            val up = parseFloats(upText)
+            if (!upText.isNullOrBlank() && up.size != 3) {
+                throw IllegalStateException("session.up 应为三个浮点数")
+            }
+            val finalQText = o.optionalStr("final_q")
+            val finalQ = parseFloats(finalQText)
+            if (!finalQText.isNullOrBlank() && (finalQ.isEmpty() || finalQ.size % 4 != 0)) {
+                throw IllegalStateException("session.final_q 应为完整四元数列表")
             }
             CastLine(
                 outcome = outcome,
@@ -120,11 +146,11 @@ class SessionStore(private val dir: File, private val atomic: AtomicFile = Atomi
                 branches = o.optionalInt("branches") ?: Branch.NONE,
                 tauSteps = o.optionalInt("tau_steps") ?: -1,
                 traceDigest = o.optionalLong("trace_digest") ?: 0L,
-                faces = parseFloats(o.optionalStr("faces")).map { it.toInt() },
-                upX = parseFloats(o.optionalStr("up")).getOrNull(0) ?: 0f,
-                upY = parseFloats(o.optionalStr("up")).getOrNull(1) ?: 0f,
-                upZ = parseFloats(o.optionalStr("up")).getOrNull(2) ?: 0f,
-                finalQ = parseFloats(o.optionalStr("final_q")),
+                faces = faces.map { it.toInt() },
+                upX = up.getOrNull(0) ?: 0f,
+                upY = up.getOrNull(1) ?: 0f,
+                upZ = up.getOrNull(2) ?: 0f,
+                finalQ = finalQ,
                 createdAtNs = o.optionalLong("created_at_ns") ?: 0L,
             )
         }
@@ -133,7 +159,7 @@ class SessionStore(private val dir: File, private val atomic: AtomicFile = Atomi
             throw IllegalStateException("作废的会话不该有爻：${lines.size} 条")
         }
         val pending = parsePending(root)
-        return Session.restored(lines, voided, params, pending)
+        return Parsed(Session.restored(lines, voided, params, pending), version)
     }
 
     private fun parsePending(root: JsonValue.Obj): String? {
@@ -190,8 +216,13 @@ class SessionStore(private val dir: File, private val atomic: AtomicFile = Atomi
         else -> throw IllegalStateException("session.$key 应为整数")
     }
 
-    private fun JsonValue.Obj.optionalInt(key: String): Int? =
-        optionalLong(key)?.toInt()
+    private fun JsonValue.Obj.optionalInt(key: String): Int? {
+        val value = optionalLong(key) ?: return null
+        if (value !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) {
+            throw IllegalStateException("session.$key 超出整数范围")
+        }
+        return value.toInt()
+    }
 
     companion object {
         const val NAME = "session.json"

@@ -13,15 +13,15 @@ class Coin(
     v: Vec3 = Vec3.ZERO,
     w: Vec3 = Vec3.ZERO,
 ) {
-    var p: Vec3 = p
-    var q: Quat = q
+    @JvmField var p: Vec3 = p
+    @JvmField var q: Quat = q
 
-    var vx: Float = v.x
-    var vy: Float = v.y
-    var vz: Float = v.z
-    var wx: Float = w.x
-    var wy: Float = w.y
-    var wz: Float = w.z
+    @JvmField var vx: Float = v.x
+    @JvmField var vy: Float = v.y
+    @JvmField var vz: Float = v.z
+    @JvmField var wx: Float = w.x
+    @JvmField var wy: Float = w.y
+    @JvmField var wz: Float = w.z
 
     var v: Vec3
         get() = Vec3(vx, vy, vz)
@@ -49,12 +49,12 @@ class Coin(
      * 冻结是标准做法（Box2D / Bullet / PhysX 都有），而且它不掩盖真实运动：
      * 只有**已经连续 N 步近乎静止**的刚体才会被冻结。
      */
-    var asleep: Boolean = false
-    var sleepTimer: Int = 0
+    @JvmField var asleep: Boolean = false
+    @JvmField var sleepTimer: Int = 0
 
     /** 睡眠判据的姿态锚点：窗口起点的位置与朝向（v2.8）。 */
-    var sleepAnchorP: Vec3 = Vec3(0f, 0f, 0f)
-    var sleepAnchorQ: Quat = Quat(0f, 0f, 0f, 1f)
+    @JvmField var sleepAnchorP: Vec3 = Vec3(0f, 0f, 0f)
+    @JvmField var sleepAnchorQ: Quat = Quat(0f, 0f, 0f, 1f)
 
     fun copy(): Coin = Coin(p, q, v, w)
 }

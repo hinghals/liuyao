@@ -7,13 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.liuyao.demo.ui.CaptureScreen
+import androidx.activity.viewModels
+import com.liuyao.demo.bootstrap.LiuYaoViewModelFactory
 import com.liuyao.demo.ui.theme.LiuYaoTheme
 
 /**
@@ -24,12 +19,11 @@ import com.liuyao.demo.ui.theme.LiuYaoTheme
  */
 class MainActivity : ComponentActivity() {
 
-    private val viewModel: CaptureViewModel by lazy {
-        ViewModelProvider(
-            this,
-            ViewModelProvider.AndroidViewModelFactory.getInstance(application),
-        )[CaptureViewModel::class.java]
+    private val viewModelFactory by lazy {
+        LiuYaoViewModelFactory((application as LiuYaoApplication).graph)
     }
+    private val viewModel: CaptureViewModel by viewModels { viewModelFactory }
+    private val readingViewModel: ReadingViewModel by viewModels { viewModelFactory }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,40 +31,28 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val vm = viewModel // 确保 ViewModel 在 setContent 之前完成初始化
+        val readingVm = readingViewModel
         setContent {
             LiuYaoTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    val state by vm.state.collectAsStateWithLifecycle()
-                    val seats by vm.seats.collectAsStateWithLifecycle()
-
-                    CaptureScreen(
-                        state = state,
-                        seats = seats,
-                        poses = { vm.poses },
-                        coinRadius = vm.coinRadius,
-                        holeRatio = vm.holeRatio,
-                        onStart = vm::start,
-                        canStart = !state.complete && state.sensorReady &&
-                            !state.solving && !state.committing && !state.resetting &&
-                            !state.pendingCast,
-                        onResetSession = vm::resetSession,
-                    )
-                }
+                LiuYaoApp(captureVm = vm, readingVm = readingVm)
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        // 软件在前台期间一直亮着：阻止自动息屏与随之进入的休眠；退到后台由 onPause 撤销。
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // 从后台回来：系统可能已经回收了监听器，这里先探一次（内部有相位与存活判断）
         viewModel.onScreenResumed()
     }
 
     override fun onPause() {
         viewModel.onScreenPaused()
+        // 只在本软件最前台期间常亮，不让后台窗口继续占着屏幕。
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onPause()
     }
 }

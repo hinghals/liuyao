@@ -14,32 +14,60 @@ package com.liuyao.demo.physics
  * @param gap 有符号间隙，正数表示还没碰到
  */
 internal class Contact {
-    lateinit var a: Coin
-    var b: Coin? = null
-    var n: Vec3 = Vec3.ZERO
-    var rA: Vec3 = Vec3.ZERO
-    var rB: Vec3 = Vec3.ZERO
-    var gap: Float = 0f
-    var restitution: Float = 0f
-    var friction: Float = 0f
-    var t1: Vec3 = Vec3.ZERO
-    var t2: Vec3 = Vec3.ZERO
+    @JvmField var a: Coin = Coin()
+    @JvmField var b: Coin? = null
 
-    /** 预计算的冲量响应算子（每步算一次，每次冲量一次矩阵乘）。 */
-    var mA: Mat3 = Mat3.ZERO
-    var mB: Mat3 = Mat3.ZERO
+    // 数据导向：求解器每次迭代只读这些连续标量，不再穿过不可变 Vec3 的引用。
+    // 对测试保留的 n/rA/rB/t1/t2 视图只在读取时构造，不参与热循环。
+    @JvmField var nx: Float = 0f
+    @JvmField var ny: Float = 0f
+    @JvmField var nz: Float = 0f
+    @JvmField var rAx: Float = 0f
+    @JvmField var rAy: Float = 0f
+    @JvmField var rAz: Float = 0f
+    @JvmField var rBx: Float = 0f
+    @JvmField var rBy: Float = 0f
+    @JvmField var rBz: Float = 0f
+    @JvmField var t1x: Float = 0f
+    @JvmField var t1y: Float = 0f
+    @JvmField var t1z: Float = 0f
+    @JvmField var t2x: Float = 0f
+    @JvmField var t2y: Float = 0f
+    @JvmField var t2z: Float = 0f
+    @JvmField var gap: Float = 0f
+    @JvmField var restitution: Float = 0f
+    @JvmField var friction: Float = 0f
 
+    /** 预计算的冲量响应算子（对象池持有，每个准备阶段原地重填）。 */
+    @JvmField var mA: Mat3 = Mat3.zero()
+    @JvmField var mB: Mat3 = Mat3.zero()
 
-    var k: Float = 0f
-    var kt1: Float = 0f
-    var kt2: Float = 0f
-    var vnTarget: Float = 0f
+    @JvmField var k: Float = 0f
+    @JvmField var kt1: Float = 0f
+    @JvmField var kt2: Float = 0f
+    @JvmField var vnTarget: Float = 0f
 
     /** 求解前的接近速度（正 = 正在撞上来）；静止贴着墙时 ≈0，用来区分"撞击"和"持续接触"。 */
-    var approach: Float = 0f
-    var lambda: Float = 0f
-    var lambdaT1: Float = 0f
-    var lambdaT2: Float = 0f
+    @JvmField var approach: Float = 0f
+    @JvmField var lambda: Float = 0f
+    @JvmField var lambdaT1: Float = 0f
+    @JvmField var lambdaT2: Float = 0f
+
+    var n: Vec3
+        get() = Vec3(nx, ny, nz)
+        set(v) { nx = v.x; ny = v.y; nz = v.z }
+    var rA: Vec3
+        get() = Vec3(rAx, rAy, rAz)
+        set(v) { rAx = v.x; rAy = v.y; rAz = v.z }
+    var rB: Vec3
+        get() = Vec3(rBx, rBy, rBz)
+        set(v) { rBx = v.x; rBy = v.y; rBz = v.z }
+    var t1: Vec3
+        get() = Vec3(t1x, t1y, t1z)
+        set(v) { t1x = v.x; t1y = v.y; t1z = v.z }
+    var t2: Vec3
+        get() = Vec3(t2x, t2y, t2z)
+        set(v) { t2x = v.x; t2y = v.y; t2z = v.z }
 
     fun setup(
         a: Coin,
@@ -55,23 +83,17 @@ internal class Contact {
     ) {
         this.a = a
         this.b = b
-        this.n = n
-        this.rA = rA
-        this.rB = rB
+        this.nx = n.x; this.ny = n.y; this.nz = n.z
+        this.rAx = rA.x; this.rAy = rA.y; this.rAz = rA.z
+        this.rBx = rB.x; this.rBy = rB.y; this.rBz = rB.z
         this.gap = gap
         this.restitution = restitution
         this.friction = friction
-        this.t1 = t1
-        this.t2 = t2
-        this.k = 0f
-        this.kt1 = 0f
-        this.kt2 = 0f
-        this.vnTarget = 0f
+        this.t1x = t1.x; this.t1y = t1.y; this.t1z = t1.z
+        this.t2x = t2.x; this.t2y = t2.y; this.t2z = t2.z
         this.lambda = 0f
         this.lambdaT1 = 0f
         this.lambdaT2 = 0f
-        this.mA = Mat3.ZERO
-        this.mB = Mat3.ZERO
     }
 }
 
